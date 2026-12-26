@@ -1,0 +1,48 @@
+<Page
+    x:Class="MaiBoard.Pages.SongFocusPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Padding="32,22,32,36" Spacing="16" VerticalAlignment="Top">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="单曲聚焦" Style="{StaticResource AppPageTitleStyle}" />
+                    <TextBlock x:Name="SubtitleText" Style="{StaticResource AppSecondaryTextStyle}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="8" Margin="0,4,0,0">
+                    <Border Background="{ThemeResource AppSubtleFillBrush}" CornerRadius="20" Padding="13,7" HorizontalAlignment="Right" Visibility="Collapsed">
+                        <TextBlock x:Name="GameBadgeText" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentTextBrush}" />
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button x:Name="AddFocusButton" Content="关注单曲" Style="{StaticResource AppPrimaryButtonStyle}"
+                                Visibility="Collapsed" Click="OnAddFocusClick" />
+                        <Button x:Name="BackToFocusButton" Content="返回单曲聚焦"
+                                Visibility="Collapsed" Click="OnBackToFocusClick" />
+                        <Button x:Name="ClearFocusButton" Content="取消关注"
+                                Visibility="Collapsed" Click="OnClearFocusClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+
+            <StackPanel x:Name="ContentPanel" Spacing="16" />
+            <ItemsRepeater x:Name="HistoryRepeater" Margin="0,16,0,0" Visibility="Collapsed">
+                <ItemsRepeater.Layout>
+                    <UniformGridLayout MinItemWidth="520" MinColumnSpacing="12" MinRowSpacing="12"
+                                       ItemsStretch="Fill" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate>
+                        <ContentPresenter Content="{Binding}" HorizontalContentAlignment="Stretch"
+                                          VerticalContentAlignment="Stretch" />
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+            <Grid x:Name="FooterHost" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

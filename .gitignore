@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+artifacts/
+src/MaiBoard.App/Backend/
+.graphflow/
+.tools/
+*.pdb
+*.log

@@ -1,0 +1,78 @@
+<UserControl
+    x:Class="MaiBoard.Controls.CollectionBoard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MaiBoard.Controls">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Padding="32,22,32,36" Spacing="18">
+            <Grid>
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="TitleText" Style="{StaticResource AppPageTitleStyle}" />
+                    <TextBlock x:Name="SubtitleText" Style="{StaticResource AppSecondaryTextStyle}" />
+                </StackPanel>
+                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource AppAccentSoftBrush}"
+                        CornerRadius="20" Padding="14,7" Margin="0,4,0,0" Visibility="Collapsed">
+                    <TextBlock x:Name="BadgeText" FontSize="12" FontWeight="Bold"
+                               Foreground="{ThemeResource AppAccentTextBrush}" />
+                </Border>
+            </Grid>
+
+            <Grid x:Name="MetricsGrid" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource AppCardStyle}" Padding="16,13">
+                    <StackPanel x:Name="Metric1Host" Spacing="2">
+                        <TextBlock x:Name="Metric1Value" FontSize="22" FontWeight="Bold"
+                                   Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                        <TextBlock x:Name="Metric1Label" Style="{StaticResource AppCaptionTextStyle}" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource AppCardStyle}" Padding="16,13">
+                    <StackPanel x:Name="Metric2Host" Spacing="2">
+                        <TextBlock x:Name="Metric2Value" FontSize="22" FontWeight="Bold"
+                                   Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                        <TextBlock x:Name="Metric2Label" Style="{StaticResource AppCaptionTextStyle}" />
+                    </StackPanel>
+                </Border>
+                <Border x:Name="Metric3Card" Grid.Column="2" Style="{StaticResource AppCardStyle}" Padding="16,13">
+                    <StackPanel x:Name="Metric3Host" Spacing="2">
+                        <TextBlock x:Name="Metric3Value" FontSize="22" FontWeight="Bold"
+                                   Foreground="{ThemeResource AppTextPrimaryBrush}" />
+                        <TextBlock x:Name="Metric3Label" Style="{StaticResource AppCaptionTextStyle}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="成绩列表" Style="{StaticResource AppSectionTitleStyle}"
+                           VerticalAlignment="Center" />
+                <controls:ScoreSortBar x:Name="SortBar" Grid.Column="1" HorizontalAlignment="Right" />
+            </Grid>
+
+            <!-- Code arranges the templated cards in responsive columns with Auto rows, so each
+                 row is as tall as its tallest card instead of forcing every card to one height. -->
+            <Grid x:Name="CardsHost" ColumnSpacing="14" RowSpacing="14" />
+
+            <Border x:Name="EmptyState" Style="{StaticResource AppCardStyle}" Visibility="Collapsed"
+                    HorizontalAlignment="Stretch" Padding="28,24">
+                <StackPanel Spacing="6" HorizontalAlignment="Center">
+                    <TextBlock x:Name="EmptyStateTitle" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{ThemeResource AppTextPrimaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmptyStateText" Style="{StaticResource AppSecondaryTextStyle}" TextAlignment="Center" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="2,2,0,0">
+                <FontIcon Glyph="&#xE946;" FontSize="13" Foreground="{ThemeResource AppTextTertiaryBrush}" />
+                <TextBlock x:Name="FooterText" Style="{StaticResource AppCaptionTextStyle}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
