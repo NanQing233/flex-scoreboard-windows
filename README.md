@@ -1,4 +1,4 @@
-<h1 align="center">Flex 查分板</h1>
+<h1 align="center">Flex 查分板 for Windows</h1>
 
 <p align="center">
   <img src="src/MaiBoard.App/Assets/AppMark.png" width="112" alt="Flex 查分板" />
