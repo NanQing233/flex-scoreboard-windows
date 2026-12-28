@@ -7,6 +7,12 @@
 <p align="center">在 Windows 11 上查看舞萌 DX 与中二节奏的成绩，把常看的榜单和单曲进度放进系统小组件<del>广告</del>板。</p>
 
 <p align="center">
+  <a href="https://apps.microsoft.com/detail/9N8TTTL920VP?hl=zh-cn&gl=CN&ocid=pdpshare">
+    <img src="https://get.microsoft.com/images/zh-cn%20dark.svg" width="200" alt="从 Microsoft Store 获取 Flex 查分板" />
+  </a>
+</p>
+
+<p align="center">
   <a href="#界面预览">界面预览</a> ·
   <a href="#功能">功能</a> ·
   <a href="#安装">安装</a> ·
@@ -90,7 +96,7 @@ Rating 趋势记录总值和各榜单的变化。上传热力按日期汇总落�
 
 ## 安装
 
-从 [Releases](https://github.com/NanQing233/flex-scoreboard-windows/releases) 下载安装包。应用面向 Windows 11 x64，可根据 Releases 中提供的文件选择一种方式。
+从 [Releases](https://github.com/NanQing233/flex-scoreboard-windows/releases) 下载安装包。应用面向 Windows 11 x64，可根据 Releases 中提供的文件选择一种方式。应用已发布至 Microsoft Store，也可直接从 Microsoft Store 下载。
 
 **通过 MSIX 安装**
 
@@ -101,7 +107,7 @@ Rating 趋势记录总值和各榜单的变化。上传热力按日期汇总落�
 也可以在管理员 PowerShell 中导入证书：
 
 ```powershell
-Import-Certificate -FilePath .\MaiBoard-Dev.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+Import-Certificate -FilePath .\NanQing.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
 ```
 
 若系统提示证书不受信任，请先核对证书发布者和指纹，再继续安装。
@@ -138,8 +144,9 @@ pwsh -File .\scripts\package-msix.ps1 -Configuration Release
 
 第一步构建 WinUI 应用、发布内置本地服务，并运行核心和后端测试；第二步将输出打包到 `artifacts\msix\`。
 
-**MSIX 必须签名。** 打包脚本会从当前用户的个人证书库中查找发布者与清单一致的代码签名证书，因此清单中的 `CN=MaiBoard Dev` 不能随意更改。本地调试可以使用同名的自签证书；分发给其他用户时，应使用目标电脑信任的证书。可通过 `-CertificateThumbprint` 指定证书。落雪授权配置见 [OAuth 配置说明](docs/oauth-setup.md)。
+**MSIX 必须签名。** 打包脚本会从当前用户的个人证书库中查找发布者与清单一致的代码签名证书，因此清单中的 `CN=NanQing` 不能随意更改。本地调试可以使用同名的自签证书；分发给其他用户时，应使用目标电脑信任的证书。可通过 `-CertificateThumbprint` 指定证书。落雪授权配置见 [OAuth 配置说明](docs/oauth-setup.md)。
 
 ## 许可证
 
 [Apache License 2.0](https://github.com/NanQing233/flex-scoreboard-windows/blob/main/LICENSE)
+
