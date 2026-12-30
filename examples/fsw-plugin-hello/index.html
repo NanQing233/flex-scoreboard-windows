@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="style.css" />
+  <title>Hello 插件示例</title>
+</head>
+<body>
+  <main class="page">
+    <div class="eyebrow">FSW PLUGIN · HELLO</div>
+    <h1 id="helloTitle">Hello，Flex 玩家</h1>
+    <p>这个页面由插件包提供，通过隔离的 WebView2 和 <code>window.fsw</code> API 读取宿主数据。</p>
+    <div class="grid">
+      <article class="stat"><span>当前账号</span><strong id="accountName">—</strong><small id="accountMode">读取中</small></article>
+      <article class="stat"><span>DX Rating</span><strong id="rating">—</strong><small>来自当前舞萌账号</small></article>
+      <article class="stat"><span>Best 15 / Best 35</span><strong><span id="best15">—</span> / <span id="best35">—</span></strong><small>计入 Rating</small></article>
+    </div>
+    <section class="card">
+      <h2>插件设置</h2>
+      <label>插件昵称 <input id="nickname" maxlength="24" /></label>
+      <label>强调色 <select id="style"><option value="warm">暖橙</option><option value="cyan">青蓝</option><option value="violet">紫罗兰</option></select></label>
+      <label>显示 AP 数量 <input id="showAp" type="checkbox" /></label>
+      <div class="row"><button id="save">保存设置</button><button id="notify" class="secondary">通知宿主</button></div>
+    </section>
+    <section class="card">
+      <h2>成绩 API 示例</h2>
+      <div id="scores"></div>
+      <p id="notice" class="muted" style="margin-top:10px">正在读取宿主数据…</p>
+    </section>
+    <div class="row"><button id="openGithub" class="secondary">打开项目 GitHub</button></div>
+  </main>
+  <script src="plugin.js"></script>
+</body>
+</html>

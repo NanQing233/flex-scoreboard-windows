@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    body { padding: 12px 16px; }
+    .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--accent-soft); }
+    .banner strong { color: var(--accent); }
+    .banner button { padding: 6px 10px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="banner">
+    <div><strong>Hello 插件</strong> 通过 UI 插槽在插件页顶部添加了这条横幅。</div>
+    <button id="openHello">打开插件页面</button>
+  </div>
+  <script>
+    document.getElementById('openHello').addEventListener('click', () => window.fsw?.openPage('hello'));
+  </script>
+</body>
+</html>

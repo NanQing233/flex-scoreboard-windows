@@ -1,0 +1,10 @@
+{
+  "name": "fsw-plugin-hello",
+  "version": "1.0.0",
+  "description": "Flex 查分板 Hello 插件示例",
+  "keywords": ["fsw-plugin"],
+  "license": "MIT",
+  "files": ["fsw-plugin.json", "icon.png", "index.html", "overview.html", "ui.html", "plugin.js", "style.css"],
+  "scripts": {},
+  "fsw-plugin": "fsw-plugin.json"
+}

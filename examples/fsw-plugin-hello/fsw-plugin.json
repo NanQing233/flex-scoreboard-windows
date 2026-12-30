@@ -1,0 +1,91 @@
+{
+  "id": "fsw-plugin-hello",
+  "name": "Hello 插件示例",
+  "version": "1.0.0",
+  "description": "演示页面、概览卡片、设置项、玩家菜单、UI 插槽和原版成绩列表计算规则。",
+  "author": "Flex 查分板",
+  "homepage": "https://github.com/NanQing233/flex-scoreboard-windows",
+  "icon": "icon.png",
+  "entry": "index.html",
+  "contributions": {
+    "pages": [
+      {
+        "id": "hello",
+        "title": "Hello 插件",
+        "entry": "index.html",
+        "icon": "✨"
+      }
+    ],
+    "overviewCards": [
+      {
+        "id": "hello-overview",
+        "title": "Hello 概览",
+        "entry": "overview.html",
+        "game": "maimai",
+        "defaultSize": "medium",
+        "defaultVisible": true
+      }
+    ],
+    "settings": [
+      {
+        "key": "nickname",
+        "title": "插件昵称",
+        "description": "会显示在插件页面和小组件里。",
+        "type": "text",
+        "defaultValue": "Flex 玩家",
+        "placeholder": "输入昵称"
+      },
+      {
+        "key": "style",
+        "title": "强调色",
+        "description": "选择插件界面的配色风格。",
+        "type": "select",
+        "defaultValue": "warm",
+        "options": [
+          { "value": "warm", "label": "暖橙" },
+          { "value": "cyan", "label": "青蓝" },
+          { "value": "violet", "label": "紫罗兰" }
+        ]
+      },
+      {
+        "key": "showAp",
+        "title": "显示 AP 数量",
+        "description": "在概览卡片中显示 AP 统计。",
+        "type": "toggle",
+        "defaultValue": true
+      },
+      {
+        "key": "customRating",
+        "title": "启用示例 Rating 规则",
+        "description": "仅用于演示：在受支持的舞萌成绩列表中显示按 1.05 倍计算的单曲 Rating。",
+        "type": "toggle",
+        "defaultValue": false
+      }
+    ],
+    "nativeScoreRules": [
+      {
+        "game": "maimai",
+        "enabledSetting": "customRating",
+        "ratingScale": 1.05,
+        "ratingColor": "#FF8A4C",
+        "ratingBackground": "#333D251B",
+        "achievementColor": "#FFCB6B"
+      }
+    ],
+    "menus": [
+      {
+        "id": "open-hello",
+        "label": "打开 Hello 插件",
+        "action": "open-page:hello",
+        "location": "player"
+      }
+    ],
+    "ui": [
+      {
+        "id": "hello-banner",
+        "slot": "plugins",
+        "entry": "ui.html"
+      }
+    ]
+  }
+}

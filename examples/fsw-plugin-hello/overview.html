@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .card-mini { padding: 2px 2px 4px; }
+    .mini-title { font-size: 17px; font-weight: 650; margin: 0 0 4px; }
+    .mini-sub { color: var(--muted); font-size: 12px; margin: 0 0 14px; }
+    .mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .mini-stat { padding: 9px; border-radius: 10px; background: var(--accent-soft); }
+    .mini-stat span { display: block; color: var(--muted); font-size: 10px; }
+    .mini-stat b { display: block; margin-top: 4px; font-size: 20px; color: var(--accent); }
+    .mini-footer { color: var(--muted); font-size: 11px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <main class="page" style="padding: 2px 4px;">
+    <div class="card-mini">
+      <h2 class="mini-title" id="miniTitle">Hello 概览</h2>
+      <p class="mini-sub" id="miniSub">读取当前玩家…</p>
+      <div class="mini-stats">
+        <div class="mini-stat"><span>DX Rating</span><b id="miniRating">—</b></div>
+        <div class="mini-stat"><span>Best 15</span><b id="miniBest15">—</b></div>
+        <div class="mini-stat"><span>AP 数量</span><b id="miniAp">—</b></div>
+      </div>
+      <div class="mini-footer" id="miniFooter">由 Hello 插件提供</div>
+    </div>
+  </main>
+  <script>
+    (async () => {
+      const host = window.fsw;
+      if (!host) return;
+      const [p, settings] = await Promise.all([host.getPlayer(), host.getSettings()]);
+      document.body.classList.add('style-' + (settings.style || 'warm'));
+      document.getElementById('miniTitle').textContent = settings.nickname || 'Hello 概览';
+      document.getElementById('miniSub').textContent = p.player?.name || '未登录';
+      document.getElementById('miniRating').textContent = p.player?.rating ?? '—';
+      document.getElementById('miniBest15').textContent = p.player?.best15Total ?? '—';
+      document.getElementById('miniAp').textContent = settings.showAp === false ? '隐藏' : (p.player?.apCount ?? 0);
+      document.getElementById('miniFooter').textContent = `概览卡片 · ${p.player?.scoresCount ?? 0} 首成绩`;
+    })();
+  </script>
+</body>
+</html>

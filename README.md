@@ -1,7 +1,7 @@
 <h1 align="center">Flex 查分板 for Windows</h1>
 
 <p align="center">
-  <img src="src/MaiBoard.App/Assets/AppMark.png" width="112" alt="Flex 查分板" />
+  <img src="src/MaiBoard.App/Assets/AppMark.svg" width="112" alt="Flex 查分板" />
 </p>
 
 <p align="center">在 Windows 11 上查看舞萌 DX 与中二节奏的成绩，把常看的榜单和单曲进度放进系统小组件<del>广告</del>板。</p>
@@ -16,7 +16,8 @@
   <a href="#界面预览">界面预览</a> ·
   <a href="#功能">功能</a> ·
   <a href="#安装">安装</a> ·
-  <a href="#技术细节">技术细节</a>
+  <a href="#技术细节">技术细节</a> ·
+  <a href="#插件开发">插件开发</a>
 </p>
 
 ## 界面预览
@@ -80,7 +81,7 @@
 
 ### 趋势与上传活跃度
 
-Rating 趋势记录总值和各榜单的变化。上传热力按日期汇总落雪收到的成绩记录，展示活跃天数、最长连续活跃天数和每天的上传量。
+Rating 趋势记录总值和各榜单的变化。上传热力按日期汇总lxns收到的成绩记录，展示活跃天数、最长连续活跃天数和每天的上传量。
 
 <p align="center">
   <a href="docs/screenshots/readme/heatmap.png"><img src="docs/screenshots/readme/heatmap.png" width="620" alt="上传热力的活跃天数与每日记录" /></a>
@@ -92,6 +93,14 @@ Rating 趋势记录总值和各榜单的变化。上传热力按日期汇总落�
 
 <p align="center">
   <a href="docs/screenshots/readme/widgets.png"><img src="docs/screenshots/readme/widgets.png" width="610" alt="Windows 小组件板上的舞萌 Best 35、中二 Best 30 和 New 20" /></a>
+</p>
+
+### 插件与扩展
+
+插件页支持从 npm 包名、GitHub 仓库或本地目录安装扩展，也可以浏览 GitHub 与 npm 上带有 `fsw-plugin` topic 的插件市场。已安装插件可以在插件页修改设置、卸载，或添加自定义页面、概览卡片、玩家菜单和 UI 插槽；插件不能新增 Windows 小组件，但启用原版成绩计算规则后，内置小组件会收到相同的计算值。
+
+<p align="center">
+  <a href="docs/screenshots/readme/plugins.png"><img src="docs/screenshots/readme/plugins.png" width="680" alt="插件页：拼图图标、从 npm / GitHub / 本地目录安装插件，以及已安装插件和插件市场" /></a>
 </p>
 
 ## 安装
@@ -130,8 +139,33 @@ Releases 同时提供 `.msi` 文件，直接双击运行，按安装向导完成
 | --- | --- |
 | [MaiBoard.App](src/MaiBoard.App) | WinUI 3 页面、托盘、主题与本地服务生命周期 |
 | [MaiBoard.Core](src/MaiBoard.Core) | 两款游戏的谱面模型、成绩查询和快照转换 |
-| [MaiBoard.Backend](backend/MaiBoard.Backend) | 落雪 API、OAuth 会话与本地数据接口 |
+| [MaiBoard.Backend](backend/MaiBoard.Backend) | lxns API、OAuth 会话与本地数据接口 |
 | [Widgets](src/MaiBoard.App/Widgets) | 小组件注册、卡片渲染、翻页和刷新通知 |
+| [Plugins](src/MaiBoard.App/Plugins) | 插件清单、安装、市场聚合、设置持久化与 WebView2 桥接 |
+
+## 插件开发
+
+插件是包含 `fsw-plugin.json` 清单的 npm 包或 GitHub 仓库。普通插件页面运行在隔离的 WebView2 中；显式声明 `native` 的高风险插件可在用户确认后加载原生扩展。插件文件和设置保存在 `%LOCALAPPDATA%\FlexScoreboard`，更新宿主版本不会删除插件或设置。
+
+插件可以声明以下扩展点：
+
+| 扩展点 | 用途 |
+| --- | --- |
+| `pages` | 在左侧导航增加自定义页面 |
+| `overviewCards` | 在舞萌或中二概览页加入 HTML 卡片 |
+| `settings` | 在插件页生成文本、开关、数字和下拉设置项 |
+| `menus` | 向玩家右键菜单添加打开页面或 URL 的条目 |
+| `ui` | 在 `plugins` 等 UI 插槽插入 HTML 横幅 |
+
+插件页面可通过 `window.fsw` 调用宿主数据：`getPlayer()`、`getScores()`、`getChuniScores()`、`getLxnsScores()`、`getBests()`、`getTrend()`、`getHeatmap()`、`getSettings()`、`setSetting()`、`openPage()`、`openUrl()`、`notify()`，以及高风险扩展的 `callNative()`。接口失败会返回带 `code` 和具体说明的错误。
+
+`window.fsw.getLxnsScores(game, options)` 支持分页读取当前账号的舞萌或中二全部成绩，并提供每条成绩经过凭据字段过滤的lxns原始数据；`getBests()`、`getTrend()`、`getHeatmap()` 提供更多宿主快照数据。插件还可通过用户启用的 `nativeScoreRules` 自定义受支持的原生成绩列表的单曲 Rating 计算和颜色；计算可用受限表达式，规则不改变lxns数据或总 Rating。
+
+需要更高权限的插件可声明 `runtime: "native"` 和 `native` 配置，通过 `window.fsw.callNative(hook, payload)` 调用自身托管或非托管 DLL。市场卡片会显示风险标签，安装前要求用户确认；这类代码运行在宿主进程内，风险由用户自行判断。
+
+GitHub 仓库添加 `fsw-plugin` topic，或在 npm 包的 `package.json` 中加入 `fsw-plugin` 关键词，即可被插件市场发现。插件清单中的 `"icon": "icon.png"` 可指定市场图标；没有可用图标时，宿主根据深浅色模式显示默认线稿。插件市场和 npm / GitHub 在线安装使用设置中的「插件下载」代理；本地目录安装直接读取本机文件夹，不联网。应用与本地服务共用「应用设置」代理。
+
+完整的清单格式、扩展点、`window.fsw` API 与返回字段见 [插件开发文档](docs/PLUGINS.md)，起点见 [Hello 示例插件](examples/fsw-plugin-hello/fsw-plugin.json)。
 
 ## 从源码构建
 
@@ -144,9 +178,11 @@ pwsh -File .\scripts\package-msix.ps1 -Configuration Release
 
 第一步构建 WinUI 应用、发布内置本地服务，并运行核心和后端测试；第二步将输出打包到 `artifacts\msix\`。
 
-**MSIX 必须签名。** 打包脚本会从当前用户的个人证书库中查找发布者与清单一致的代码签名证书，因此清单中的 `CN=NanQing` 不能随意更改。本地调试可以使用同名的自签证书；分发给其他用户时，应使用目标电脑信任的证书。可通过 `-CertificateThumbprint` 指定证书。落雪授权配置见 [OAuth 配置说明](docs/oauth-setup.md)。
+**MSIX 必须签名。** 打包脚本会从当前用户的个人证书库中查找发布者与清单一致的代码签名证书，因此清单中的 `CN=NanQing` 不能随意更改。本地调试可以使用同名的自签证书；分发给其他用户时，应使用目标电脑信任的证书。可通过 `-CertificateThumbprint` 指定证书。lxns授权配置见 [OAuth 配置说明](docs/oauth-setup.md)。
 
 ## 许可证
 
-[Apache License 2.0](https://github.com/NanQing233/flex-scoreboard-windows/blob/main/LICENSE)
-
+- 当前版本应用与本地服务源码：[MPL-2.0](LICENSE)
+- Microsoft 运行时组件：[Windows App SDK](licenses/microsoft-windows-app-sdk-2.7.2-license.txt)、[Windows ML Runtime](licenses/microsoft-windows-ml-runtime-2.5.103-license.txt)、[WebView2](licenses/microsoft-webview2-1.0.3719.77-license.txt)、[Windows SDK](licenses/microsoft-windows-sdk-license.txt)
+- .NET Runtime、ASP.NET Core、System.Numerics.Tensors 及改编自 WindowsAppSDK-Samples 的代码：[MIT](licenses/dotnet-runtime-10.0.16-license.txt)（[ASP.NET Core](licenses/aspnetcore-runtime-10.0.16-license.txt)、[System.Numerics.Tensors](licenses/system-numerics-tensors-9.0.0-license.txt)、[WindowsAppSDK-Samples](licenses/microsoft-windowsappsdk-samples-mit.txt)）
+- Hello 示例插件：[MIT](examples/fsw-plugin-hello/LICENSE)
