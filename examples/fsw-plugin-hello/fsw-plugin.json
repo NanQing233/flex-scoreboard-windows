@@ -30,7 +30,7 @@
       {
         "key": "nickname",
         "title": "插件昵称",
-        "description": "会显示在插件页面和小组件里。",
+        "description": "会显示在插件页面里。",
         "type": "text",
         "defaultValue": "Flex 玩家",
         "placeholder": "输入昵称"
