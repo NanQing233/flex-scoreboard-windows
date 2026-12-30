@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using MaiBoard.Core.Plugins;
 
 namespace MaiBoard.Core.Models;
 
@@ -86,6 +87,12 @@ public sealed record ChuniSnapshot(
     DateTimeOffset FetchedAt);
 
 /// <summary>Shared state for all Chunithm widgets. Contains no developer key or friend code.</summary>
+/// <remarks>
+/// Best30/New20 are projected for display when native-score rules are active. The two
+/// official averages are computed from the unprojected official lists and are kept separate
+/// so plugin-computed per-chart ratings can never change the Best 30 / New 20 card averages.
+/// <see cref="ScoreStyle"/> carries the resolved rule colours for widget cards.
+/// </remarks>
 public sealed record ChuniWidgetState(
     bool IsSampleData,
     string PlayerName,
@@ -109,4 +116,7 @@ public sealed record ChuniWidgetState(
     int SelectionTotal = 0,
     int RecentsTotal = 0,
     int ScoresTotal = 0,
-    bool IsLoggedOut = false);
+    bool IsLoggedOut = false,
+    double? Best30Average = null,
+    double? New20Average = null,
+    NativeScoreStyle? ScoreStyle = null);

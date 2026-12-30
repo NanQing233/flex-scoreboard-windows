@@ -2,7 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MaiBoard.Core.Models;
-using MaiBoard.Presentation;
+using MaiBoard.Core.Plugins;
 
 namespace MaiBoard.Widgets;
 
@@ -67,13 +67,15 @@ public static class ChuniWidgetCards
     }
 
     public static string BuildBest30(string? widgetSize, ChuniWidgetState state, int scrollPage = 0) =>
-        BuildRatingList(widgetSize, state, state.Best30, "BEST 30", "旧版本平均 Rating", "Best 30", ChuniRating.BestFrame, scrollPage);
+        BuildRatingList(widgetSize, state, state.Best30, "BEST 30", "旧版本平均 Rating", "Best 30", ChuniRating.BestFrame, state.Best30Average, scrollPage);
 
     public static string BuildNew20(string? widgetSize, ChuniWidgetState state, int scrollPage = 0) =>
-        BuildRatingList(widgetSize, state, state.New20, "NEW 20", "当前版本平均 Rating", "New 20", ChuniRating.NewFrame, scrollPage);
+        BuildRatingList(widgetSize, state, state.New20, "NEW 20", "当前版本平均 Rating", "New 20", ChuniRating.NewFrame, state.New20Average, scrollPage);
 
     public static string BuildOverview(string? widgetSize, ChuniWidgetState state, int scrollPage = 0)
     {
+        // Overview deliberately reports official totals/counts only. It does not contain a
+        // single-chart list, so there are no plugin-projected per-chart values to show here.
         var size = B15WidgetCard.NormalizeSize(widgetSize);
         var body = new JsonArray
         {
@@ -117,7 +119,7 @@ public static class ChuniWidgetCards
         {
             foreach (var row in rows.Skip(pager.Page * pageSize).Take(pageSize))
             {
-                body.Add(ChuniScoreRow(row.Score, row.Label, state.IsSampleData));
+                body.Add(ChuniScoreRow(row.Score, row.Label, state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -156,7 +158,7 @@ public static class ChuniWidgetCards
             var pageRows = scores.Skip(pageStart).Take(pageSize).ToList();
             for (var i = 0; i < pageRows.Count; i++)
             {
-                body.Add(ChuniScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData));
+                body.Add(ChuniScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -169,7 +171,7 @@ public static class ChuniWidgetCards
         var size = B15WidgetCard.NormalizeSize(widgetSize);
         var scores = (state.Best30 ?? Array.Empty<ChuniChartScore>())
             .Concat(state.New20 ?? Array.Empty<ChuniChartScore>())
-            .Where(score => ChuniUi.FullComboLabel(score.FullCombo) == "FC")
+            .Where(score => OfficialText.ChuniCombo(score.FullCombo) == "FC")
             .GroupBy(score => (score.SongId, score.DifficultyIndex))
             .Select(group => group.First())
             .ToList();
@@ -195,7 +197,7 @@ public static class ChuniWidgetCards
             var pageRows = scores.Skip(pageStart).Take(pageSize).ToList();
             for (var i = 0; i < pageRows.Count; i++)
             {
-                body.Add(ChuniScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData));
+                body.Add(ChuniScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -224,11 +226,15 @@ public static class ChuniWidgetCards
         string subtitle,
         string emptyLabel,
         int frameSize,
+        double? officialAverage,
         int scrollPage)
     {
         var size = B15WidgetCard.NormalizeSize(widgetSize);
         var list = scores ?? Array.Empty<ChuniChartScore>();
-        var avg = ChuniRating.FrameAverage(list, frameSize);
+        // The title average is always the official frame average captured from the original
+        // official list. Only the fallback for legacy states without the stored average looks
+        // at the list; rows below use the projected display ratings and order.
+        var avg = officialAverage ?? ChuniRating.FrameAverage(list, frameSize);
         var pageSize = B15WidgetCard.ListPageSize(size);
         var pager = B15WidgetCard.ResolvePage(list.Count, pageSize, scrollPage);
         // The average is the displayed value, but the color follows the player's overall Rating
@@ -244,7 +250,7 @@ public static class ChuniWidgetCards
             var pageRows = list.Skip(pageStart).Take(pageSize).ToList();
             for (var i = 0; i < pageRows.Count; i++)
             {
-                body.Add(ChuniScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData));
+                body.Add(ChuniScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -268,7 +274,7 @@ public static class ChuniWidgetCards
         {
             foreach (var played in recents.Skip(pager.Page * pageSize).Take(pageSize))
             {
-                body.Add(ChuniRecentRow(played, state.IsSampleData));
+                body.Add(ChuniRecentRow(played, state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -303,7 +309,7 @@ public static class ChuniWidgetCards
             var rank = pageStart + 1;
             foreach (var score in ajc.Skip(pageStart).Take(pageSize))
             {
-                body.Add(ChuniScoreRow(score, $"{rank++:00}", state.IsSampleData));
+                body.Add(ChuniScoreRow(score, $"{rank++:00}", state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -328,7 +334,7 @@ public static class ChuniWidgetCards
             var pageRows = selections.Skip(pageStart).Take(pageSize).ToList();
             for (var i = 0; i < pageRows.Count; i++)
             {
-                body.Add(ChuniScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData));
+                body.Add(ChuniScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -443,8 +449,10 @@ public static class ChuniWidgetCards
 
         var chart = progress.Chart;
         var headerValue = chart.MetricsAvailable ? chart.Score.ToString("N0") : "—";
-        var body = new JsonArray { Header("SONG FOCUS", "聚焦曲目", headerValue, size) };
-        body.Add(ChuniScoreRow(chart, "单曲", state.IsSampleData, showRank: false));
+        var chartStyle = chart.MetricsAvailable ? state.ScoreStyle : null;
+        var headerColor = B15WidgetCard.AdaptiveColor(chartStyle?.AchievementColor);
+        var body = new JsonArray { Header("SONG FOCUS", "聚焦曲目", headerValue, size, headerColor) };
+        body.Add(ChuniScoreRow(chart, "单曲", state.IsSampleData, state.ScoreStyle, showRank: false));
         var history = progress.History.OrderBy(entry => entry.PlayedAt).ToList();
         var pageSize = B15WidgetCard.DetailPageSize(size);
         var isSmall = size == "small";
@@ -486,8 +494,9 @@ public static class ChuniWidgetCards
         return Wrap(body, pager.Page, pager.Pages);
     }
 
-    private static JsonObject ChuniScoreRow(ChuniChartScore score, string leading, bool isSampleData, bool showRank = true)
+    private static JsonObject ChuniScoreRow(ChuniChartScore score, string leading, bool isSampleData, NativeScoreStyle? style = null, bool showRank = true)
     {
+        var rowStyle = score.MetricsAvailable ? style : null;
         var meta = score.MetricsAvailable
             ? $"{DifficultyShort(score.DifficultyIndex)} {score.Level} · {score.Score:N0}"
             : $"{DifficultyShort(score.DifficultyIndex)} {score.Level} · —";
@@ -499,9 +508,11 @@ public static class ChuniWidgetCards
 
         var metaBlock = Text(meta, "ExtraSmall", subtle: true, wrap: false, maxLines: 1, spacing: "None");
         var fcColor = score.IsAllJusticeCritical || score.IsAllJustice ? "Warning" : score.IsFullCombo ? "Good" : null;
-        if (fcColor is not null) metaBlock["color"] = fcColor;
+        if (B15WidgetCard.AdaptiveColor(rowStyle?.AchievementColor) is string achievementColor) metaBlock["color"] = achievementColor;
+        else if (fcColor is not null) metaBlock["color"] = fcColor;
         var title = showRank ? $"{leading}  {score.Title}" : score.Title;
         var right = score.MetricsAvailable ? score.Rating.ToString("0.00") : "—";
+        var ratingBlock = Text(right, "Small", bold: true, color: B15WidgetCard.AdaptiveColor(rowStyle?.RatingColor) ?? "Accent", alignRight: true, wrap: false, spacing: "None");
         return ColumnSet(new JsonArray
         {
             Column("auto", new JsonArray { Image(CoverSource(score, isSampleData), 40, score.Title + (isSampleData ? " 占位曲绘" : " 曲绘")) }, center: true),
@@ -512,14 +523,15 @@ public static class ChuniWidgetCards
             }, center: true),
             Column("auto", new JsonArray
             {
-                Text(right, "Small", bold: true, color: "Accent", alignRight: true, wrap: false, spacing: "None"),
+                B15WidgetCard.ApplyRatingBackground(ratingBlock, rowStyle?.RatingBackground),
             }, center: true),
         }, "Small");
     }
 
-    private static JsonObject ChuniRecentRow(ChuniPlayedChart played, bool isSampleData)
+    private static JsonObject ChuniRecentRow(ChuniPlayedChart played, bool isSampleData, NativeScoreStyle? style = null)
     {
         var score = played.Chart;
+        var rowStyle = score.MetricsAvailable ? style : null;
         var meta = score.MetricsAvailable
             ? $"{DifficultyShort(score.DifficultyIndex)} {score.Level} · {score.Score:N0}"
             : $"{DifficultyShort(score.DifficultyIndex)} {score.Level} · —";
@@ -527,7 +539,8 @@ public static class ChuniWidgetCards
         if (score.MetricsAvailable && fc.Length > 0) meta += $" · {fc}";
         var metaBlock = Text(meta, "ExtraSmall", subtle: true, wrap: false, maxLines: 1, spacing: "None");
         var fcColor = score.IsAllJusticeCritical || score.IsAllJustice ? "Warning" : score.IsFullCombo ? "Good" : null;
-        if (fcColor is not null) metaBlock["color"] = fcColor;
+        if (B15WidgetCard.AdaptiveColor(rowStyle?.AchievementColor) is string achievementColor) metaBlock["color"] = achievementColor;
+        else if (fcColor is not null) metaBlock["color"] = fcColor;
         return ColumnSet(new JsonArray
         {
             Column("auto", new JsonArray { Image(CoverSource(score, isSampleData), 40, score.Title + (isSampleData ? " 占位曲绘" : " 曲绘")) }, center: true),

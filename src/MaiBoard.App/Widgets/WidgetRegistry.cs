@@ -1,4 +1,5 @@
 using MaiBoard.Core.Models;
+using MaiBoard.Plugins;
 
 namespace MaiBoard.Widgets;
 
@@ -80,7 +81,7 @@ public static class WidgetRegistry
                 : B15WidgetCard.Build(widgetSize, resolvedMai, scrollPage);
         }
 
-        if ((definition.Game == WidgetGame.Chunithm ? resolvedChuni.IsLoggedOut : resolvedMai.IsLoggedOut))
+        if (definition.Game == WidgetGame.Chunithm ? resolvedChuni.IsLoggedOut : resolvedMai.IsLoggedOut)
         {
             return LoggedOutWidgetCard.Build(definition.DisplayName, widgetSize);
         }

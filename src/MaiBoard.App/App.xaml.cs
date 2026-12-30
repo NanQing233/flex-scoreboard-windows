@@ -1,5 +1,7 @@
 using System.Text;
+using System.Text.Json;
 using MaiBoard.Core.Models;
+using MaiBoard.Pages;
 using MaiBoard.Core.Services;
 using MaiBoard.Presentation;
 using MaiBoard.Services;
@@ -20,7 +22,15 @@ public sealed class OAuthLoadResult
     public bool ChuniLoaded { get; set; }
     public string? MaimaiError { get; set; }
     public string? ChuniError { get; set; }
+
+    /// <summary>HTTP 409 account_changed: this pass applied nothing.</summary>
+    public bool AccountChanged { get; set; }
+
+    /// <summary>A newer switch or logout superseded this pass before it could apply.</summary>
+    public bool Superseded { get; set; }
 }
+
+public readonly record struct AuthorizedAccount(string Id, string Name, bool Active);
 
 public partial class App : Application
 {
@@ -90,6 +100,19 @@ public partial class App : Application
     /// <summary>True only after a real OAuth session has been confirmed (or an explicit dev sample session).</summary>
     public static bool IsAuthenticated { get; private set; }
 
+    /// <summary>True while an account switch or logout is clearing the previous player. Auto-sync must not apply.</summary>
+    public static bool IsAccountChanging => Volatile.Read(ref _accountChangeDepth) > 0;
+
+    public static IReadOnlyList<AuthorizedAccount> Accounts => _accounts;
+
+    public static string? ActiveAccountId { get; private set; }
+
+    private static readonly SemaphoreSlim AccountChangeLock = new(1, 1);
+    private static AuthorizedAccount[] _accounts = [];
+    private static int _accountChangeDepth;
+    private static int _dataEpoch;
+    private static CancellationTokenSource? _activeLoad;
+
     /// <summary>True while the splash is shown during backend startup and the first data load.</summary>
     public static bool IsInitializing { get; private set; } = true;
 
@@ -143,87 +166,320 @@ public partial class App : Application
     /// <summary>
     /// Loads the signed-in user's own maimai DX and CHUNITHM data through the OAuth API.
     /// A game that is not bound on the lxns account is reported per-game instead of failing the whole load.
+    /// HTTP 409 account_changed is never written into the store, Chunithm state, or widgets.
     /// </summary>
-    public static async Task<OAuthLoadResult> LoadOAuthDataAsync(CancellationToken cancellationToken = default)
+    public static async Task<OAuthLoadResult> LoadOAuthDataAsync(
+        CancellationToken cancellationToken = default,
+        bool accountChangeOwner = false)
     {
-        await LocalBackendHost.EnsureStartedAsync(cancellationToken);
-        var result = new OAuthLoadResult();
-        PlayerSnapshot? maimai = null;
-        ChuniSnapshot? chuni = null;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!accountChangeOwner && IsAccountChanging)
+            return new OAuthLoadResult { Superseded = true };
+
+        var epoch = Volatile.Read(ref _dataEpoch);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var replaced = Interlocked.Exchange(ref _activeLoad, linked);
+        _ = replaced;
         try
         {
-            maimai = await Backend.GetOAuthMaimaiSnapshotAsync(cancellationToken);
-        }
-        catch (BackendException ex)
-        {
-            result.MaimaiError = ex.Message;
-            if (ex.StatusCode is 401 or 400 or 502 or 504) throw;
-        }
+            await LocalBackendHost.EnsureStartedAsync(linked.Token);
+            if (IsLoadSuperseded(accountChangeOwner, cancellationToken, linked.Token, epoch))
+                return new OAuthLoadResult { Superseded = true };
 
+            var result = new OAuthLoadResult();
+            PlayerSnapshot? maimai = null;
+            ChuniSnapshot? chuni = null;
+            try
+            {
+                maimai = await Backend.GetOAuthMaimaiSnapshotAsync(linked.Token);
+            }
+            catch (BackendException ex) when (ex.IsAccountChanged)
+            {
+                result.AccountChanged = true;
+                return result;
+            }
+            catch (BackendException ex)
+            {
+                result.MaimaiError = ex.Message;
+                if (ex.StatusCode is 401 or 400 or 502 or 504) throw;
+            }
+
+            if (IsLoadSuperseded(accountChangeOwner, cancellationToken, linked.Token, epoch))
+                return new OAuthLoadResult { Superseded = true };
+
+            try
+            {
+                chuni = await Backend.GetOAuthChuniSnapshotAsync(linked.Token);
+            }
+            catch (BackendException ex) when (ex.IsAccountChanged)
+            {
+                result.AccountChanged = true;
+                return result;
+            }
+            catch (BackendException ex)
+            {
+                result.ChuniError = ex.Message;
+                if (ex.StatusCode is 401 or 400 or 502 or 504) throw;
+            }
+
+            if (IsLoadSuperseded(accountChangeOwner, cancellationToken, linked.Token, epoch))
+                return new OAuthLoadResult { Superseded = true };
+
+            if (maimai is not null)
+            {
+                Store.ApplySnapshot(maimai);
+                result.MaimaiLoaded = true;
+            }
+            else
+            {
+                // The store starts with bundled sample data. Never leave sample rows or the
+                // previous account's rows visible to pages/plugins when the active account has
+                // no bound maimai profile (including a first load, not only account switches).
+                Store.Clear();
+            }
+
+            if (chuni is not null)
+            {
+                ChuniState = ChuniWidgetStateFactory.FromSnapshot(chuni);
+                ChuniFriendCode = chuni.Player.FriendCode;
+                result.ChuniLoaded = true;
+            }
+            else
+            {
+                // Same rule for chunithm: an unbound game must never keep sample/old scores.
+                ChuniState = ChuniWidgetStateFactory.CreateLoggedOut();
+                ChuniFriendCode = 0;
+            }
+
+            IsAuthenticated = true;
+            MaimaiAvailable = result.MaimaiLoaded;
+            ChuniAvailable = result.ChuniLoaded;
+            Window?.OnDataChanged();
+            if (IsLoadSuperseded(accountChangeOwner, cancellationToken, linked.Token, epoch))
+                return new OAuthLoadResult { Superseded = true };
+
+            if (result.MaimaiLoaded) await WidgetSyncService.PublishAndRefreshAsync();
+            else await WidgetSyncService.PublishMaimaiLoggedOutAsync();
+            if (IsLoadSuperseded(accountChangeOwner, cancellationToken, linked.Token, epoch))
+                return new OAuthLoadResult { Superseded = true };
+
+            if (result.ChuniLoaded) await WidgetSyncService.PublishChuniAndRefreshAsync();
+            else await WidgetSyncService.PublishChuniLoggedOutAsync();
+            if (IsLoadSuperseded(accountChangeOwner, cancellationToken, linked.Token, epoch))
+                return new OAuthLoadResult { Superseded = true };
+
+            Window?.OnAuthStateChanged();
+            return result;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new OAuthLoadResult { Superseded = true };
+        }
+        finally
+        {
+            if (ReferenceEquals(Volatile.Read(ref _activeLoad), linked))
+                Interlocked.CompareExchange(ref _activeLoad, null, linked);
+        }
+    }
+
+    /// <summary>
+    /// Selects an already authorized account. Scores are cleared before the server responds,
+    /// while <see cref="IsAuthenticated"/> stays true so the shell does not flash the login page.
+    /// </summary>
+    public static async Task<OAuthLoadResult> SwitchAccountAsync(string accountId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(accountId))
+            return new OAuthLoadResult { Superseded = true };
+        if (IsAuthenticated && string.Equals(accountId, ActiveAccountId, StringComparison.Ordinal))
+            return new OAuthLoadResult { Superseded = true };
+
+        await AccountChangeLock.WaitAsync(cancellationToken).ConfigureAwait(true);
         try
         {
-            chuni = await Backend.GetOAuthChuniSnapshotAsync(cancellationToken);
+            return await ChangeActiveAccountAsync(
+                async () =>
+                {
+                    var switched = await Backend.SwitchOAuthAccountAsync(accountId, cancellationToken).ConfigureAwait(true);
+                    RememberAccounts(switched);
+                },
+                restoreIfSwitchFails: true,
+                cancellationToken).ConfigureAwait(true);
         }
-        catch (BackendException ex)
+        finally
         {
-            result.ChuniError = ex.Message;
-            if (ex.StatusCode is 401 or 400 or 502 or 504) throw;
+            AccountChangeLock.Release();
+        }
+    }
+
+    /// <summary>Reloads whichever account the backend left active after logout removed the previous one.</summary>
+    public static async Task<OAuthLoadResult> LoadRemainingAccountAsync(CancellationToken cancellationToken = default)
+    {
+        await AccountChangeLock.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
+        {
+            return await ChangeActiveAccountAsync(switchOnServer: null, restoreIfSwitchFails: false, cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            AccountChangeLock.Release();
+        }
+    }
+
+    public static void RememberAccounts(JsonElement payload)
+    {
+        if (OAuthJson.TryGet(payload, "activeAccountId", out _))
+            ActiveAccountId = OAuthJson.GetString(payload, "activeAccountId");
+        if (!OAuthJson.TryGet(payload, "accounts", out var accounts) || accounts.ValueKind != JsonValueKind.Array)
+            return;
+
+        var list = new List<AuthorizedAccount>();
+        foreach (var item in accounts.EnumerateArray())
+        {
+            var id = OAuthJson.GetString(item, "id");
+            if (string.IsNullOrWhiteSpace(id)) continue;
+            var name = OAuthJson.GetString(item, "name");
+            list.Add(new AuthorizedAccount(
+                id,
+                string.IsNullOrWhiteSpace(name) ? "落雪账号" : name.Trim(),
+                OAuthJson.GetBool(item, "active")));
         }
 
-        if (maimai is not null)
+        _accounts = list.ToArray();
+        var active = _accounts.FirstOrDefault(account => account.Active);
+        if (!string.IsNullOrWhiteSpace(active.Id)) ActiveAccountId = active.Id;
+    }
+
+    public static string AccountName(string? accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) return "落雪账号";
+        foreach (var account in _accounts)
         {
-            Store.ApplySnapshot(maimai);
-            result.MaimaiLoaded = true;
+            if (string.Equals(account.Id, accountId, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(account.Name))
+                return account.Name;
         }
 
-        if (chuni is not null)
-        {
-            ChuniState = ChuniWidgetStateFactory.FromSnapshot(chuni);
-            ChuniFriendCode = chuni.Player.FriendCode;
-            result.ChuniLoaded = true;
-        }
-        else
-        {
-            ChuniFriendCode = 0;
-        }
-
-        IsAuthenticated = true;
-        MaimaiAvailable = result.MaimaiLoaded;
-        ChuniAvailable = result.ChuniLoaded;
-        if (!result.ChuniLoaded) ChuniState = ChuniWidgetStateFactory.CreateLoggedOut();
-
-        Window?.OnDataChanged();
-        if (result.MaimaiLoaded) await WidgetSyncService.PublishAndRefreshAsync();
-        else await WidgetSyncService.PublishMaimaiLoggedOutAsync();
-        if (result.ChuniLoaded) await WidgetSyncService.PublishChuniAndRefreshAsync();
-        else await WidgetSyncService.PublishChuniLoggedOutAsync();
-        Window?.OnAuthStateChanged();
-        return result;
+        return "落雪账号";
     }
 
     /// <summary>Clears the visible player state and replaces pinned widgets with neutral logged-out cards.</summary>
     public static async Task SetLoggedOutAsync()
     {
+        CancelOngoingSync();
+        Interlocked.Increment(ref _dataEpoch);
         IsAuthenticated = false;
         MaimaiAvailable = false;
         ChuniAvailable = false;
         ChuniState = ChuniWidgetStateFactory.CreateLoggedOut();
         ChuniFriendCode = 0;
-        await WidgetSyncService.PublishLoggedOutAsync();
+        _accounts = [];
+        ActiveAccountId = null;
+        Store.Clear();
         Window?.OnAuthStateChanged();
+        await WidgetSyncService.PublishLoggedOutAsync();
     }
 
     /// <summary>Called after the account page has already cleared the OAuth session.</summary>
     public static async Task HandleLoggedOutAsync() => await SetLoggedOutAsync();
 
-    private static bool StatusIsAuthenticated(System.Text.Json.JsonElement status)
+    private static async Task<OAuthLoadResult> ChangeActiveAccountAsync(
+        Func<Task>? switchOnServer,
+        bool restoreIfSwitchFails,
+        CancellationToken cancellationToken)
     {
-        if (status.ValueKind != System.Text.Json.JsonValueKind.Object) return false;
+        Interlocked.Increment(ref _accountChangeDepth);
+        try
+        {
+            CancelOngoingSync();
+            Interlocked.Increment(ref _dataEpoch);
+            await ClearVisibleDataKeepingSessionAsync().ConfigureAwait(true);
+            if (switchOnServer is not null)
+            {
+                try
+                {
+                    await switchOnServer().ConfigureAwait(true);
+                }
+                catch (BackendException ex) when (ex.IsAccountChanged)
+                {
+                    return new OAuthLoadResult { AccountChanged = true };
+                }
+                catch (BackendException) when (restoreIfSwitchFails)
+                {
+                    try
+                    {
+                        var restored = await LoadOAuthDataAsync(cancellationToken, accountChangeOwner: true).ConfigureAwait(true);
+                        if (!restored.AccountChanged && !restored.Superseded)
+                            Window?.ReloadCurrentPage();
+                    }
+                    catch (Exception restoreError)
+                    {
+                        LogError("SwitchAccountRestore", restoreError);
+                    }
+
+                    throw;
+                }
+            }
+
+            var result = await LoadOAuthDataAsync(cancellationToken, accountChangeOwner: true).ConfigureAwait(true);
+            if (result.AccountChanged || result.Superseded)
+                return result;
+
+            Window?.ReloadCurrentPage();
+            if (!result.MaimaiLoaded && !result.ChuniLoaded)
+                Window?.OnAccountDataCleared();
+            return result;
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _accountChangeDepth);
+        }
+    }
+
+    /// <summary>
+    /// Drops the previous player's scores and widgets without clearing <see cref="IsAuthenticated"/>.
+    /// </summary>
+    private static async Task ClearVisibleDataKeepingSessionAsync()
+    {
+        IsAuthenticated = true;
+        MaimaiAvailable = false;
+        ChuniAvailable = false;
+        ChuniFriendCode = 0;
+        ChuniState = ChuniWidgetStateFactory.CreateLoggedOut();
+        Store.Clear();
+        Window?.OnAccountDataCleared();
+        await WidgetSyncService.PublishLoggedOutAsync().ConfigureAwait(true);
+    }
+
+    private static void CancelOngoingSync()
+    {
+        try
+        {
+            _activeLoad?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private static bool IsLoadSuperseded(
+        bool accountChangeOwner,
+        CancellationToken caller,
+        CancellationToken linked,
+        int epoch)
+    {
+        caller.ThrowIfCancellationRequested();
+        if (linked.IsCancellationRequested) return true;
+        if (!accountChangeOwner && Volatile.Read(ref _accountChangeDepth) > 0) return true;
+        return Volatile.Read(ref _dataEpoch) != epoch;
+    }
+
+    private static bool StatusIsAuthenticated(JsonElement status)
+    {
+        if (status.ValueKind != JsonValueKind.Object) return false;
         foreach (var property in status.EnumerateObject())
         {
             if (!string.Equals(property.Name, "authenticated", StringComparison.OrdinalIgnoreCase)) continue;
-            return property.Value.ValueKind == System.Text.Json.JsonValueKind.True ||
-                   (property.Value.ValueKind == System.Text.Json.JsonValueKind.String &&
+            return property.Value.ValueKind == JsonValueKind.True ||
+                   (property.Value.ValueKind == JsonValueKind.String &&
                     bool.TryParse(property.Value.GetString(), out var parsed) && parsed);
         }
 
@@ -248,11 +504,13 @@ public partial class App : Application
             {
                 await LocalBackendHost.EnsureStartedAsync();
                 var status = await Backend.GetOAuthStatusAsync();
+                RememberAccounts(status);
                 if (StatusIsAuthenticated(status))
                 {
                     IsAuthenticated = true;
                     var result = await LoadOAuthDataAsync();
-                    if (!result.MaimaiLoaded && !result.ChuniLoaded) await SetLoggedOutAsync();
+                    if (result.Superseded || result.AccountChanged || (!result.MaimaiLoaded && !result.ChuniLoaded))
+                        await SetLoggedOutAsync();
                 }
                 else
                 {

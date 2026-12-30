@@ -1,6 +1,8 @@
 using System.Globalization;
 using MaiBoard.Controls;
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -19,6 +21,7 @@ public sealed partial class SelectionPage : Page
         InitializeComponent();
         SortBar.SortChanged += _ => Render();
         Render();
+        NativeRuleRefresh.Attach(this, Render);
     }
 
     private void Render()
@@ -33,7 +36,8 @@ public sealed partial class SelectionPage : Page
         if (isChuni)
         {
             var state = App.ChuniState;
-            var list = ScoreSort.Apply(state.Selections ?? Array.Empty<ChuniChartScore>(), SortBar.SortMode);
+            var rules = NativeScoreRules.Active("chunithm");
+            var list = NativeScoreProjection.Sort(state.Selections ?? Array.Empty<ChuniChartScore>(), SortBar.SortMode, rules);
             var rows = new List<UIElement>(list.Count);
             var index = 0;
             foreach (var chart in list)
@@ -41,7 +45,7 @@ public sealed partial class SelectionPage : Page
                 if (chart is not null)
                 {
                     index++;
-                    rows.Add(BuildChuniRow(chart, index));
+                    rows.Add(BuildChuniRow(chart, index, rules));
                 }
             }
 
@@ -54,18 +58,19 @@ public sealed partial class SelectionPage : Page
         else
         {
             var store = App.Store;
+            var rules = NativeScoreRules.Active("maimai");
             SectionsPanel.Children.Add(BuildMaimaiSection(
                 "新版本 Selection 10",
                 "当前版本谱面候选曲目，不参与 DX Rating 计算。",
-                ScoreSort.Apply(store.DxSelections ?? Array.Empty<ChartScore>(), SortBar.SortMode),
+                NativeScoreProjection.Sort(store.DxSelections ?? Array.Empty<ChartScore>(), SortBar.SortMode, rules),
                 "暂无新版本 Selection 10 候选",
-                "完成游玩后，候选曲目会显示在这里。"));
+                "完成游玩后，候选曲目会显示在这里。", rules));
             SectionsPanel.Children.Add(BuildMaimaiSection(
                 "旧版本 Selection 10",
                 "旧版本谱面候选曲目，不参与 DX Rating 计算。",
-                ScoreSort.Apply(store.StandardSelections ?? Array.Empty<ChartScore>(), SortBar.SortMode),
+                NativeScoreProjection.Sort(store.StandardSelections ?? Array.Empty<ChartScore>(), SortBar.SortMode, rules),
                 "暂无旧版本 Selection 10 候选",
-                "完成游玩后，候选曲目会显示在这里。"));
+                "完成游玩后，候选曲目会显示在这里。", rules));
         }
 
         var footer = isChuni
@@ -81,7 +86,8 @@ public sealed partial class SelectionPage : Page
         string description,
         IReadOnlyList<ChartScore>? items,
         string emptyTitle,
-        string emptyHint)
+        string emptyHint,
+        IReadOnlyList<NativeScoreRule> rules)
     {
         var source = items ?? Array.Empty<ChartScore>();
         var rows = new List<UIElement>(source.Count);
@@ -94,7 +100,7 @@ public sealed partial class SelectionPage : Page
             }
 
             index++;
-            rows.Add(BuildMaimaiRow(chart, index));
+            rows.Add(BuildMaimaiRow(chart, index, rules));
         }
 
         return BuildSection(title, description, rows, emptyTitle, emptyHint);
@@ -168,8 +174,10 @@ public sealed partial class SelectionPage : Page
         return grid;
     }
 
-    private static Button BuildMaimaiRow(ChartScore chart, int index)
+    private static Button BuildMaimaiRow(ChartScore chart, int index, IReadOnlyList<NativeScoreRule>? rules = null)
     {
+        rules ??= Array.Empty<NativeScoreRule>();
+        var style = NativeScoreStyle.Resolve(rules, chart.MetricsAvailable, chart.MetricsAvailable);
         var grid = new Grid { ColumnSpacing = 12 };
         var column = 0;
 
@@ -257,7 +265,8 @@ public sealed partial class SelectionPage : Page
             "AppBodyTextStyle",
             18,
             FontWeights.Bold,
-            chart.MetricsAvailable ? Palette.AchievementBrush(chart) : PageUi.Tertiary);
+            style.AchievementColor is string achievementColor ? Palette.Brush(achievementColor)
+                : chart.MetricsAvailable ? Palette.AchievementBrush(chart) : PageUi.Tertiary);
         scoreText.HorizontalAlignment = HorizontalAlignment.Right;
         scoreText.TextWrapping = TextWrapping.NoWrap;
         right.Children.Add(scoreText);
@@ -270,20 +279,35 @@ public sealed partial class SelectionPage : Page
             ratingLine.Children.Add(rate);
         }
 
-        var ratingCaption = PageUi.Text("DX RATING", "AppCaptionTextStyle", 9, FontWeights.SemiBold, PageUi.Tertiary);
+        var ratingCaption = PageUi.Text(rules.Count > 0 && chart.MetricsAvailable ? "插件计算" : "DX RATING", "AppCaptionTextStyle", 9, FontWeights.SemiBold, PageUi.Tertiary);
         ratingCaption.CharacterSpacing = 60;
         ratingCaption.VerticalAlignment = VerticalAlignment.Center;
         ratingLine.Children.Add(ratingCaption);
 
         var ratingValue = PageUi.Text(
-            chart.MetricsAvailable ? $"+{chart.DxRating}" : "—",
+            chart.MetricsAvailable ? rules.Count > 0 ? $"+{NativeScoreProjection.Rating(chart, rules):0.##}" : $"+{chart.DxRating}" : "—",
             "AppBodyTextStyle",
             15,
             FontWeights.Bold,
-            chart.MetricsAvailable ? GameColors.MaimaiRatingBrush(chart.DxRating) : GameColors.FlatBrush);
+            style.RatingColor is string ratingColor ? Palette.Brush(ratingColor)
+                : chart.MetricsAvailable ? GameColors.MaimaiRatingBrush((int)Math.Round(NativeScoreProjection.Rating(chart, rules), MidpointRounding.AwayFromZero)) : GameColors.FlatBrush);
         ratingValue.TextWrapping = TextWrapping.NoWrap;
         ratingLine.Children.Add(ratingValue);
-        right.Children.Add(ratingLine);
+        if (style.RatingBackground is string ratingBackground)
+        {
+            right.Children.Add(new Border
+            {
+                Background = Palette.Brush(ratingBackground),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(4, 2, 4, 2),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Child = ratingLine,
+            });
+        }
+        else
+        {
+            right.Children.Add(ratingLine);
+        }
 
         Grid.SetColumn(right, column);
         grid.Children.Add(right);
@@ -306,8 +330,10 @@ public sealed partial class SelectionPage : Page
     /// artist / badges, right-hand value column). Only the content differs: CHUNITHM has no DX/standard
     /// type and no DX RATING caption, but keeps its own Rating colour, FC family, Full Chain and OVER POWER.
     /// </summary>
-    private static Button BuildChuniRow(ChuniChartScore chart, int index)
+    private static Button BuildChuniRow(ChuniChartScore chart, int index, IReadOnlyList<NativeScoreRule>? rules = null)
     {
+        rules ??= Array.Empty<NativeScoreRule>();
+        var style = NativeScoreStyle.Resolve(rules, chart.MetricsAvailable, chart.MetricsAvailable);
         var grid = new Grid { ColumnSpacing = 12 };
         var column = 0;
 
@@ -401,7 +427,8 @@ public sealed partial class SelectionPage : Page
             "AppBodyTextStyle",
             18,
             FontWeights.Bold,
-            chart.MetricsAvailable ? GameColors.ChuniRankBrush(chart.Score) : PageUi.Tertiary);
+            style.AchievementColor is string achievementColor ? Palette.Brush(achievementColor)
+                : chart.MetricsAvailable ? GameColors.ChuniRankBrush(chart.Score) : PageUi.Tertiary);
         scoreText.HorizontalAlignment = HorizontalAlignment.Right;
         scoreText.TextWrapping = TextWrapping.NoWrap;
         right.Children.Add(scoreText);
@@ -420,14 +447,29 @@ public sealed partial class SelectionPage : Page
         }
 
         var ratingValue = PageUi.Text(
-            ChuniUi.RatingText(chart),
+            chart.MetricsAvailable && rules.Count > 0 ? NativeScoreProjection.Rating(chart, rules).ToString("0.00", CultureInfo.InvariantCulture) : ChuniUi.RatingText(chart),
             "AppBodyTextStyle",
             15,
             FontWeights.Bold,
-            chart.MetricsAvailable ? GameColors.ChuniRatingBrush(chart.Rating) : GameColors.FlatBrush);
+            style.RatingColor is string ratingColor ? Palette.Brush(ratingColor)
+                : chart.MetricsAvailable ? GameColors.ChuniRatingBrush(NativeScoreProjection.Rating(chart, rules)) : GameColors.FlatBrush);
         ratingValue.TextWrapping = TextWrapping.NoWrap;
         ratingLine.Children.Add(ratingValue);
-        right.Children.Add(ratingLine);
+        if (style.RatingBackground is string ratingBackground)
+        {
+            right.Children.Add(new Border
+            {
+                Background = Palette.Brush(ratingBackground),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(4, 2, 4, 2),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Child = ratingLine,
+            });
+        }
+        else
+        {
+            right.Children.Add(ratingLine);
+        }
 
         if (chart.MetricsAvailable && chart.OverPower > 0)
         {

@@ -1,4 +1,6 @@
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using Microsoft.UI.Xaml.Controls;
 
@@ -19,6 +21,7 @@ public sealed partial class FcPage : Page
             }
         };
         Render(Board.SortMode);
+        NativeRuleRefresh.Attach(this, () => Render(Board.SortMode));
     }
 
     private void Render(string mode)
@@ -27,8 +30,9 @@ public sealed partial class FcPage : Page
         var scores = store.FullComboScores
             .Where(score => score.Fc is FcType.Fc or FcType.FcPlus)
             .ToList();
-        var items = ScoreSort.Apply(scores, mode)
-            .Select((score, index) => new ScoreCardView(score, index + 1))
+        var rules = NativeScoreRules.Active("maimai");
+        var items = NativeScoreProjection.Sort(scores, mode, rules)
+            .Select((score, index) => new ScoreCardView(score, index + 1, rules: rules))
             .ToList();
         var fcCount = scores.Count(score => score.Fc == FcType.Fc);
         var fcPlusCount = scores.Count(score => score.Fc == FcType.FcPlus);

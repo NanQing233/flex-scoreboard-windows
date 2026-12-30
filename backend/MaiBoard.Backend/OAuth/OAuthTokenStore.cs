@@ -144,7 +144,8 @@ public sealed class OAuthTokenStore
 
     private readonly string _tokenFile;
     private readonly ITokenProtector _protector;
-    private readonly string _fallbackTokenFile;
+    private readonly string? _fallbackTokenFile;
+    private string _path;
 
     public OAuthTokenStore(OAuthConfig config, ITokenProtector protector)
     {
@@ -153,26 +154,30 @@ public sealed class OAuthTokenStore
         // Some restricted launch contexts can read C:\secrets and the workspace but
         // cannot create files under LocalAppData. In a normal user session the primary
         // DPAPI token file is used; the fallback keeps local development sessions usable.
-        _fallbackTokenFile = Path.Combine(Environment.CurrentDirectory, "oauth-tokens.bin");
+        _path = _tokenFile;
+        if (string.Equals(_tokenFile, OAuthConfig.DefaultTokenFile, StringComparison.OrdinalIgnoreCase))
+        {
+            _fallbackTokenFile = Path.Combine(Environment.CurrentDirectory, "oauth-tokens.bin");
+        }
     }
 
     public string TokenFile => _tokenFile;
 
     public string ProtectorName => _protector.Name;
 
-    public OAuthTokenState? Load()
-    {
-        var state = LoadFrom(_tokenFile);
-        if (state is not null) return state;
-        if (!string.Equals(_fallbackTokenFile, _tokenFile, StringComparison.OrdinalIgnoreCase))
-        {
-            return LoadFrom(_fallbackTokenFile);
-        }
+    public OAuthTokenState? Load() => LoadAccounts().FirstOrDefault();
 
-        return null;
+    // The first entry is active. Switching and token rotation replace one encrypted file atomically.
+    internal OAuthTokenState[] LoadAccounts()
+    {
+        if (!File.Exists(_tokenFile) && _fallbackTokenFile is not null && File.Exists(_fallbackTokenFile))
+        {
+            _path = _fallbackTokenFile;
+        }
+        return LoadFrom(_path) ?? [];
     }
 
-    private OAuthTokenState? LoadFrom(string path)
+    private OAuthTokenState[]? LoadFrom(string path)
     {
         try
         {
@@ -188,13 +193,30 @@ public sealed class OAuthTokenStore
             }
 
             var plaintext = _protector.Unprotect(ciphertext);
-            var state = JsonSerializer.Deserialize<OAuthTokenState>(plaintext, JsonOptions);
-            if (state is null || string.IsNullOrWhiteSpace(state.AccessToken))
+            try
             {
-                return null;
+                // Older DPAPI files contain a single object. Upgrade on the next successful write.
+                using var document = JsonDocument.Parse(plaintext);
+                OAuthTokenState[]? states;
+                if (document.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    var legacy = document.RootElement.Deserialize<OAuthTokenState>(JsonOptions)!;
+                    legacy.AccountId = string.IsNullOrWhiteSpace(legacy.User?.Id) ? "legacy" : legacy.User.Id;
+                    states = [legacy];
+                }
+                else
+                {
+                    states = document.RootElement.Deserialize<OAuthTokenState[]>(JsonOptions);
+                }
+                var ids = new HashSet<string>(StringComparer.Ordinal);
+                if (states is null || states.Any(s => s is null || string.IsNullOrWhiteSpace(s.AccessToken)
+                    || string.IsNullOrWhiteSpace(s.AccountId) || !ids.Add(s.AccountId))) return null;
+                return states;
             }
-
-            return state;
+            finally
+            {
+                CryptographicOperations.ZeroMemory(plaintext);
+            }
         }
         catch (Exception)
         {
@@ -206,17 +228,28 @@ public sealed class OAuthTokenStore
     public void Save(OAuthTokenState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var plaintext = JsonSerializer.SerializeToUtf8Bytes(state, JsonOptions);
+        SaveAccounts([state]);
+    }
+
+    internal void SaveAccounts(OAuthTokenState[] states)
+    {
+        if (states.Length == 0)
+        {
+            Clear();
+            return;
+        }
+        var plaintext = JsonSerializer.SerializeToUtf8Bytes(states, JsonOptions);
         try
         {
             var ciphertext = _protector.Protect(plaintext);
             try
             {
-                WriteAt(_tokenFile, ciphertext);
+                WriteAt(_path, ciphertext);
             }
-            catch (UnauthorizedAccessException) when (!string.Equals(_fallbackTokenFile, _tokenFile, StringComparison.OrdinalIgnoreCase))
+            catch (UnauthorizedAccessException) when (_fallbackTokenFile is not null && _path != _fallbackTokenFile && !File.Exists(_tokenFile))
             {
                 WriteAt(_fallbackTokenFile, ciphertext);
+                _path = _fallbackTokenFile;
             }
         }
         finally
@@ -258,24 +291,10 @@ public sealed class OAuthTokenStore
 
     public void Clear()
     {
-        ClearAt(_tokenFile);
-        if (!string.Equals(_fallbackTokenFile, _tokenFile, StringComparison.OrdinalIgnoreCase))
+        if (_fallbackTokenFile is not null && _fallbackTokenFile != _path && File.Exists(_fallbackTokenFile))
         {
-            ClearAt(_fallbackTokenFile);
+            File.Delete(_fallbackTokenFile);
         }
-    }
-
-    private static void ClearAt(string path)
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch (Exception)
-        {
-        }
+        File.Delete(_path);
     }
 }

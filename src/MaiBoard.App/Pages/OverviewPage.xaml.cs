@@ -1,6 +1,8 @@
 using System.Globalization;
 using MaiBoard.Controls;
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using MaiBoard.Services;
 using Microsoft.UI.Text;
@@ -8,7 +10,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.UI.Text;
 
 namespace MaiBoard.Pages;
@@ -27,7 +28,7 @@ public sealed partial class OverviewPage : Page
             AddCardButton.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
             CustomizeHint.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         };
-        Board.Configure(new[]
+        var specs = new List<OverviewCardSpec>
         {
             new OverviewCardSpec("profile", "玩家名片", OverviewCardSize.Large, BuildProfileCard),
             new OverviewCardSpec("apfc", "成绩统计", OverviewCardSize.Medium, BuildApfcCard),
@@ -41,7 +42,38 @@ public sealed partial class OverviewPage : Page
             new OverviewCardSpec("trend", "Rating 趋势", OverviewCardSize.Medium, BuildTrendCard, DefaultVisible: false),
             new OverviewCardSpec("heatmap", "上传热力", OverviewCardSize.Medium, BuildHeatmapCard, DefaultVisible: false),
             new OverviewCardSpec("song", "单曲聚焦", OverviewCardSize.Medium, BuildSongCard, DefaultVisible: false),
-        }, "maimai");
+        };
+        foreach (var (plugin, card) in PluginManager.Installed.SelectMany(p =>
+                     p.Manifest.Contributions.OverviewCards
+                         .Where(c => string.Equals(c.Game, "maimai", StringComparison.OrdinalIgnoreCase))
+                         .Select(c => (Plugin: p, Card: c))))
+        {
+            var pluginId = plugin.Id;
+            var cardCopy = card;
+            specs.Add(new OverviewCardSpec(
+                $"plugin:{plugin.Id}:{card.Id}",
+                card.Title,
+                ParseCardSize(card.DefaultSize),
+                () => new PluginWebCard(pluginId, cardCopy),
+                card.DefaultVisible,
+                () => BuildPluginPreview(card.Title)));
+        }
+        Board.Configure(specs, "maimai");
+    }
+
+    private static OverviewCardSize ParseCardSize(string? value) => value?.ToLowerInvariant() switch
+    {
+        "small" => OverviewCardSize.Small,
+        "large" => OverviewCardSize.Large,
+        _ => OverviewCardSize.Medium,
+    };
+
+    private static UIElement BuildPluginPreview(string title)
+    {
+        var stack = new StackPanel { Spacing = 6 };
+        stack.Children.Add(PageUi.Text(title, "AppSectionTitleStyle", 16, Microsoft.UI.Text.FontWeights.SemiBold));
+        stack.Children.Add(PageUi.Text("插件概览卡片", "AppCaptionTextStyle"));
+        return stack;
     }
 
     private void OnCustomizeClick(object sender, RoutedEventArgs e) => Board.ToggleEditMode();
@@ -65,13 +97,12 @@ public sealed partial class OverviewPage : Page
             Width = 116,
             Height = 116,
             CornerRadius = new CornerRadius(29),
-            Background = PageUi.ThemeBrush("AppAccentSoftBrush", "#2EFF8A4C"),
             Child = new Image
             {
                 Width = 116,
                 Height = 116,
                 Stretch = Stretch.UniformToFill,
-                Source = new BitmapImage(new Uri(player.AvatarUrl ?? $"ms-appx:///Assets/{player.AvatarAssetName}")) { DecodePixelWidth = 232 },
+                Source = RemoteImages.Load(player.AvatarUrl, 232, $"ms-appx:///Assets/{player.AvatarAssetName}"),
             },
         };
         AutomationProperties.SetName(avatar, "玩家头像");
@@ -261,13 +292,15 @@ public sealed partial class OverviewPage : Page
 
     private UIElement BuildScoreListCard(string title, string caption, IReadOnlyList<ChartScore> scores, int total, string valueNote = "谱面")
     {
+        var rules = NativeScoreRules.Active("maimai");
+        var ordered = NativeScoreProjection.Sort(scores, "rating", rules);
         var root = new Grid { RowSpacing = 2 };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(CardHeader(title, caption, total.ToString("N0", CultureInfo.InvariantCulture), PageUi.Primary, valueNote));
         var list = new StackPanel();
-        if (scores.Count == 0) list.Children.Add(Text("暂无成绩。", 12, FontWeights.Normal, PageUi.Secondary));
-        for (var i = 0; i < scores.Count; i++) list.Children.Add(BuildMaimaiRow(i + 1, scores[i]));
+        if (ordered.Count == 0) list.Children.Add(Text("暂无成绩。", 12, FontWeights.Normal, PageUi.Secondary));
+        for (var i = 0; i < ordered.Count; i++) list.Children.Add(BuildMaimaiRow(i + 1, ordered[i], rules: rules));
         var scroll = Scroll(list);
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
@@ -276,8 +309,7 @@ public sealed partial class OverviewPage : Page
 
     private UIElement BuildAllScoresCard()
     {
-        var scores = App.Store.AllScores
-            .OrderByDescending(score => score.DxRating)
+        var scores = NativeScoreProjection.Sort(App.Store.AllScores, "rating", NativeScoreRules.Active("maimai"))
             .Take(5)
             .ToList();
         return BuildScoreListCard("ALL SCORES", "全部曲目最佳成绩", scores, App.Store.AllScores.Count);
@@ -373,7 +405,19 @@ public sealed partial class OverviewPage : Page
         stats.Children.Add(MiniStat(
             chart.Achievements.ToString("0.0000", CultureInfo.InvariantCulture) + "%",
             "达成率", GameColors.MaimaiRankBrush(chart.Achievements), 18));
-        var rating = MiniStat(chart.DxRating.ToString(CultureInfo.InvariantCulture), "DX Rating", PageUi.Primary, 18);
+        var rules = NativeScoreRules.Active("maimai");
+        var style = NativeScoreStyle.Resolve(rules, chart.MetricsAvailable, chart.MetricsAvailable);
+        var achievementBrush = style.AchievementColor is string achievementColor
+            ? Palette.Brush(achievementColor)
+            : GameColors.MaimaiRankBrush(chart.Achievements);
+        stats.Children[0] = MiniStat(
+            chart.Achievements.ToString("0.0000", CultureInfo.InvariantCulture) + "%",
+            "达成率", achievementBrush, 18);
+        var rating = MiniStat(
+            chart.MetricsAvailable ? NativeScoreProjection.Rating(chart, rules).ToString("0.##", CultureInfo.InvariantCulture) : "—",
+            rules.Count > 0 ? "DX Rating（插件计算）" : "DX Rating",
+            style.RatingColor is string ratingColor ? Palette.Brush(ratingColor) : PageUi.Primary, 18,
+            style.RatingBackground is string ratingBackground ? Palette.Brush(ratingBackground) : null);
         Grid.SetColumn(rating, 1);
         stats.Children.Add(rating);
         body.Children.Add(stats);
@@ -430,24 +474,28 @@ public sealed partial class OverviewPage : Page
     private UIElement BuildSelectionCard()
     {
         var store = App.Store;
+        var rules = NativeScoreRules.Active("maimai");
         var rows = (store.DxSelections ?? Array.Empty<ChartScore>())
             .Concat(store.StandardSelections ?? Array.Empty<ChartScore>())
             .ToList();
+        rows = NativeScoreProjection.Sort(rows, "rating", rules).ToList();
         var root = new Grid { RowSpacing = 2 };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(CardHeader("SELECTION 10", "候选谱面"));
         var list = new StackPanel();
         if (rows.Count == 0) list.Children.Add(Text("暂无候选谱面。", 12, FontWeights.Normal, PageUi.Secondary));
-        for (var i = 0; i < rows.Count; i++) list.Children.Add(BuildMaimaiRow(i + 1, rows[i], showType: true));
+        for (var i = 0; i < rows.Count; i++) list.Children.Add(BuildMaimaiRow(i + 1, rows[i], showType: true, rules: rules));
         var scroll = Scroll(list);
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
         return root;
     }
 
-    private static UIElement BuildMaimaiRow(int rank, ChartScore score, bool showType = false)
+    private static UIElement BuildMaimaiRow(int rank, ChartScore score, bool showType = false, IReadOnlyList<NativeScoreRule>? rules = null)
     {
+        rules ??= Array.Empty<NativeScoreRule>();
+        var style = NativeScoreStyle.Resolve(rules, score.MetricsAvailable, score.MetricsAvailable);
         var grid = new Grid { ColumnSpacing = 10, Margin = new Thickness(0, 4, 0, 4) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -468,13 +516,32 @@ public sealed partial class OverviewPage : Page
         // Score percentage is the primary right-hand value (colored by rank); DX rating is the
         // smaller secondary line underneath.
         var value = Text(score.Achievements.ToString("0.0000", CultureInfo.InvariantCulture) + "%", 13, FontWeights.Bold,
-            GameColors.MaimaiRankBrush(score.Achievements));
+            style.AchievementColor is string achievementColor ? Palette.Brush(achievementColor) : GameColors.MaimaiRankBrush(score.Achievements));
         value.HorizontalAlignment = HorizontalAlignment.Right;
         right.Children.Add(value);
-        var rating = Text($"DX {score.DxRating}", 10, FontWeights.SemiBold,
-            score.MetricsAvailable ? PageUi.Secondary : PageUi.Tertiary);
+        var rating = Text(
+            score.MetricsAvailable && rules.Count > 0
+                ? $"插件 {NativeScoreProjection.Rating(score, rules):0.##}"
+                : $"DX {score.DxRating}",
+            10, FontWeights.SemiBold,
+            style.RatingColor is string ratingColor ? Palette.Brush(ratingColor)
+                : score.MetricsAvailable ? PageUi.Secondary : PageUi.Tertiary);
         rating.HorizontalAlignment = HorizontalAlignment.Right;
-        right.Children.Add(rating);
+        if (style.RatingBackground is string ratingBackground)
+        {
+            right.Children.Add(new Border
+            {
+                Background = Palette.Brush(ratingBackground),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(4, 2, 4, 2),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Child = rating,
+            });
+        }
+        else
+        {
+            right.Children.Add(rating);
+        }
         Grid.SetColumn(right, 2);
         grid.Children.Add(right);
         return grid;
@@ -533,19 +600,19 @@ public sealed partial class OverviewPage : Page
         return MiniStat(valuePanel, label);
     }
 
-    private static Border MiniStat(string value, string label, Brush valueBrush, double valueSize = 22)
+    private static Border MiniStat(string value, string label, Brush valueBrush, double valueSize = 22, Brush? background = null)
     {
-        return MiniStat(Text(value, valueSize, FontWeights.Bold, valueBrush), label);
+        return MiniStat(Text(value, valueSize, FontWeights.Bold, valueBrush), label, background);
     }
 
-    private static Border MiniStat(UIElement value, string label)
+    private static Border MiniStat(UIElement value, string label, Brush? background = null)
     {
         var panel = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(value);
         panel.Children.Add(Text(label, 10, FontWeights.Normal, PageUi.Secondary));
         return new Border
         {
-            Background = PageUi.Subtle,
+            Background = background ?? PageUi.Subtle,
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(9, 7, 9, 7),
             Child = panel,

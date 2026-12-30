@@ -21,9 +21,12 @@ public sealed class OAuthSessionService
     private readonly ILogger<OAuthSessionService>? _logger;
     private readonly object _sync = new();
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
-    private OAuthTokenState? _tokens;
+    private OAuthTokenState[] _accounts;
+    private OAuthTokenState? Current => _accounts.FirstOrDefault();
     private PendingLogin? _pending;
-    private int _generation;
+    private long _selection;
+    private string _sessionRevision = Guid.NewGuid().ToString("N");
+    private string? _lastAuthorizedAccountId;
 
     public OAuthSessionService(
         OAuthConfig config,
@@ -37,30 +40,60 @@ public sealed class OAuthSessionService
         _store = store;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _logger = logger;
-        _tokens = store.Load();
+        _accounts = store.LoadAccounts();
     }
 
     public OAuthConfig Config => _config;
 
     public OAuthStatusResponse GetStatus()
     {
-        OAuthTokenState? state;
         lock (_sync)
         {
-            state = _tokens;
+            var state = _config.IsConfigured ? Current : null;
+            var accounts = GetAccounts();
+            return new OAuthStatusResponse(
+                Configured: _config.IsConfigured,
+                Authenticated: state is not null,
+                RedirectUri: _config.RedirectUri,
+                ConfigFile: _config.ConfigFile,
+                User: state?.User,
+                Scope: state?.Scope,
+                ExpiresAt: state?.ExpiresAt,
+                Error: _config.IsConfigured ? null : _config.LoadError ?? OAuthErrors.NotConfiguredMessage)
+            {
+                Accounts = accounts.Accounts,
+                ActiveAccountId = accounts.ActiveAccountId,
+                SessionRevision = _sessionRevision,
+                LastAuthorizedAccountId = _lastAuthorizedAccountId,
+            };
         }
+    }
 
-        var configured = _config.IsConfigured;
-        var authenticated = configured && state is not null;
-        return new OAuthStatusResponse(
-            Configured: configured,
-            Authenticated: authenticated,
-            RedirectUri: _config.RedirectUri,
-            ConfigFile: _config.ConfigFile,
-            User: authenticated ? state!.User : null,
-            Scope: authenticated ? state!.Scope : null,
-            ExpiresAt: authenticated ? state!.ExpiresAt : null,
-            Error: configured ? null : _config.LoadError ?? OAuthErrors.NotConfiguredMessage);
+    public OAuthAccountsResponse GetAccounts()
+    {
+        lock (_sync)
+        {
+            if (!_config.IsConfigured) return new(null, []);
+            return new(Current?.AccountId, _accounts.Select((grant, index) => new OAuthAccount(
+                grant.AccountId, string.IsNullOrWhiteSpace(grant.User?.Name) ? "落雪账号" : grant.User.Name,
+                index == 0)).ToArray());
+        }
+    }
+
+    public OAuthAccountsResponse SwitchAccount(string? accountId)
+    {
+        EnsureConfigured();
+        lock (_sync)
+        {
+            var selected = _accounts.FirstOrDefault(s => s.AccountId == accountId);
+            if (selected is null) throw new ApiException(OAuthErrors.InvalidRequest("请选择已授权的落雪账号"));
+            if (selected != Current)
+            {
+                Commit([selected, .. _accounts.Where(s => s != selected)]);
+                _pending = null;
+            }
+            return GetAccounts();
+        }
     }
 
     public OAuthStartResponse Start()
@@ -71,10 +104,12 @@ public sealed class OAuthSessionService
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(64));
         var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
 
+        string revision;
         lock (_sync)
         {
             // One pending login at a time: a new start replaces the previous state/verifier.
             _pending = new PendingLogin(state, verifier, _timeProvider.GetUtcNow());
+            revision = _sessionRevision;
         }
 
         var query = string.Join(
@@ -91,7 +126,7 @@ public sealed class OAuthSessionService
             }.Select(pair => $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}"));
 
         var authorizeUrl = $"{_config.BaseUrl.TrimEnd('/')}{OAuthConfig.AuthorizePath}?{query}";
-        return new OAuthStartResponse(authorizeUrl, state, _config.RedirectUri);
+        return new OAuthStartResponse(authorizeUrl, state, _config.RedirectUri, revision);
     }
 
     public async Task<OAuthCallbackResult> HandleCallbackAsync(string? code, string? state, string? error, CancellationToken ct)
@@ -183,150 +218,86 @@ public sealed class OAuthSessionService
 
     /// <summary>Returns a valid access token, refreshing it proactively when it expires within 60 seconds.</summary>
     public async Task<string> GetAccessTokenAsync(CancellationToken ct)
+        => (await GetGrantAsync(ct).ConfigureAwait(false)).State.AccessToken;
+
+    internal sealed class Grant(OAuthTokenState state, long selection)
+    {
+        public OAuthTokenState State { get; } = state;
+        public long Selection { get; } = selection;
+    }
+
+    private Grant Capture()
     {
         EnsureConfigured();
-
-        OAuthTokenState? state;
         lock (_sync)
         {
-            state = _tokens;
+            return new Grant(Current ?? throw new ApiException(OAuthErrors.Required()), _selection);
         }
+    }
 
-        if (state is null || string.IsNullOrWhiteSpace(state.AccessToken))
+    internal void CheckSelection(long selection)
+    {
+        lock (_sync)
         {
-            throw new ApiException(OAuthErrors.Required());
+            if (selection != _selection)
+                throw new ApiException(new ApiError(409, "account_changed", "当前账号已变更，请重新加载"));
         }
+    }
 
-        if (state.ExpiresAt - _timeProvider.GetUtcNow() <= RefreshSkew)
-        {
-            if (string.IsNullOrWhiteSpace(state.RefreshToken))
-            {
-                await ClearTokensAsync().ConfigureAwait(false);
-                throw new ApiException(OAuthErrors.Required());
-            }
-
-            return await RefreshAsync(force: false, ct).ConfigureAwait(false);
-        }
-
-        return state.AccessToken;
+    internal async Task<Grant> GetGrantAsync(CancellationToken ct)
+    {
+        var grant = Capture();
+        if (grant.State.ExpiresAt - _timeProvider.GetUtcNow() > RefreshSkew) return grant;
+        return await RefreshAsync(grant, ct).ConfigureAwait(false);
     }
 
     public async Task<OAuthRefreshResponse> ForceRefreshAsync(CancellationToken ct)
     {
-        await RefreshAsync(force: true, ct).ConfigureAwait(false);
-        OAuthTokenState? state;
-        lock (_sync)
-        {
-            state = _tokens;
-        }
-
-        return new OAuthRefreshResponse(
-            Ok: true,
-            Authenticated: state is not null,
-            User: state?.User,
-            Scope: state?.Scope,
-            ExpiresAt: state?.ExpiresAt);
+        var grant = await RefreshAsync(Capture(), ct).ConfigureAwait(false);
+        var state = grant.State;
+        return new OAuthRefreshResponse(true, true, state.User, state.Scope, state.ExpiresAt);
     }
 
-    public async Task LogoutAsync()
+    public Task LogoutAsync()
     {
-        await ClearTokensAsync(clearPending: true).ConfigureAwait(false);
+        lock (_sync)
+        {
+            if (Current is not null) Commit(_accounts[1..]);
+            _pending = null;
+        }
         _logger?.LogInformation("OAuth logout ok");
+        return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Called when a data endpoint rejected the access token with 401. Clears the session only if
-    /// the rejected token is still the current one (a concurrent refresh may have replaced it).
-    /// </summary>
-    public async Task InvalidateTokenAsync(string accessTokenUsed)
+    internal Task InvalidateTokenAsync(Grant grant)
     {
-        bool cleared;
         lock (_sync)
         {
-            cleared = _tokens is not null
-                && string.Equals(_tokens.AccessToken, accessTokenUsed, StringComparison.Ordinal);
-            if (cleared)
-            {
-                _tokens = null;
-                _generation++;
-            }
+            CheckSelection(grant.Selection);
+            if (Current == grant.State) Commit(_accounts[1..]);
         }
-
-        if (cleared)
-        {
-            _store.Clear();
-            _logger?.LogWarning("OAuth session invalidated");
-        }
-
-        await Task.CompletedTask.ConfigureAwait(false);
+        return Task.CompletedTask;
     }
 
-    /// <summary>
-    /// Called when an upstream resource request returns 401/invalid_token even though the local
-    /// expiry time still looked valid (e.g. the token was revoked or the server clock differs).
-    /// Forces one single-flight refresh and returns the new access token. If another caller has
-    /// already rotated the token, that newer token is returned without issuing a second refresh.
-    /// A failed refresh (invalid_grant) clears the session and surfaces 401 oauth_required.
-    /// </summary>
-    public async Task<string> RefreshAfterUnauthorizedAsync(string rejectedAccessToken, CancellationToken ct)
+    // Single-flight within a selection. A switch (even A -> B -> A) invalidates old retries.
+    internal async Task<Grant> RefreshAsync(Grant grant, CancellationToken ct)
     {
-        EnsureConfigured();
-
-        OAuthTokenState? current;
-        lock (_sync)
-        {
-            current = _tokens;
-        }
-
-        if (current is null || string.IsNullOrWhiteSpace(current.AccessToken))
-        {
-            throw new ApiException(OAuthErrors.Required());
-        }
-
-        if (!string.Equals(current.AccessToken, rejectedAccessToken, StringComparison.Ordinal)
-            && current.ExpiresAt - _timeProvider.GetUtcNow() > RefreshSkew)
-        {
-            // Another request already refreshed while this one was in flight.
-            return current.AccessToken;
-        }
-
-        if (string.IsNullOrWhiteSpace(current.RefreshToken))
-        {
-            await ClearTokensAsync().ConfigureAwait(false);
-            throw new ApiException(OAuthErrors.Required());
-        }
-
-        // RefreshAsync is single-flight and rotates the refresh token exactly once per generation.
-        return await RefreshAsync(force: true, ct).ConfigureAwait(false);
-    }
-
-    private async Task<string> RefreshAsync(bool force, CancellationToken ct)
-    {
-        EnsureConfigured();
-        var observedGeneration = Volatile.Read(ref _generation);
-
         await _refreshLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            OAuthTokenState? state;
+            var state = grant.State;
             lock (_sync)
             {
-                state = _tokens;
-            }
-
-            if (state is null || string.IsNullOrWhiteSpace(state.RefreshToken))
-            {
-                await ClearTokensAsync().ConfigureAwait(false);
-                throw new ApiException(OAuthErrors.Required());
+                CheckSelection(grant.Selection);
+                if (Current != state) return Capture();
+                if (string.IsNullOrWhiteSpace(state.RefreshToken))
+                {
+                    Commit(_accounts[1..]);
+                    throw new ApiException(OAuthErrors.Required());
+                }
             }
 
             var now = _timeProvider.GetUtcNow();
-            var freshEnough = state.ExpiresAt - now > RefreshSkew;
-            if (freshEnough && (!force || observedGeneration != Volatile.Read(ref _generation)))
-            {
-                // Another caller refreshed while we were waiting for the single-flight lock.
-                return state.AccessToken;
-            }
 
             OAuthTokenResponse response;
             try
@@ -339,7 +310,7 @@ public sealed class OAuthSessionService
                 if (ex.Kind == OAuthTokenErrorKind.InvalidGrant)
                 {
                     // Refresh tokens rotate and the old one is immediately invalid: force a new login.
-                    await ClearTokensAsync().ConfigureAwait(false);
+                    await InvalidateTokenAsync(grant).ConfigureAwait(false);
                     throw new ApiException(OAuthErrors.Required());
                 }
 
@@ -354,6 +325,7 @@ public sealed class OAuthSessionService
             var updated = new OAuthTokenState
             {
                 AccessToken = response.AccessToken!,
+                AccountId = state.AccountId,
                 RefreshToken = string.IsNullOrWhiteSpace(response.RefreshToken) ? state.RefreshToken : response.RefreshToken!,
                 ExpiresAt = now.AddSeconds(response.ExpiresIn > 0 ? response.ExpiresIn : 900),
                 Scope = string.IsNullOrWhiteSpace(response.Scope) ? state.Scope : response.Scope!,
@@ -361,24 +333,21 @@ public sealed class OAuthSessionService
                 User = state.User,
             };
 
-            try
-            {
-                _store.Save(updated);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning("OAuth token save failed: {ErrorType}", ex.GetType().Name);
-                throw new ApiException(OAuthErrors.Storage());
-            }
-
             lock (_sync)
             {
-                _tokens = updated;
-                _generation++;
+                // A rotated refresh token must follow its original grant even if now inactive.
+                // A logout or reauthorization removes the reference and wins over this response.
+                var index = Array.IndexOf(_accounts, state);
+                if (index >= 0)
+                {
+                    var next = _accounts.ToArray();
+                    next[index] = updated;
+                    Commit(next, rotated: true);
+                    _logger?.LogInformation("OAuth token refreshed ok");
+                }
+                CheckSelection(grant.Selection);
+                return Capture();
             }
-
-            _logger?.LogInformation("OAuth token refreshed ok");
-            return updated.AccessToken;
         }
         finally
         {
@@ -435,43 +404,45 @@ public sealed class OAuthSessionService
             User = user,
         };
 
+        lock (_sync)
+        {
+            if (_pending != pending || IsExpired(pending)) throw new ApiException(OAuthErrors.StateMissing());
+            ct.ThrowIfCancellationRequested();
+            var next = _accounts.ToList();
+            var index = string.IsNullOrWhiteSpace(user?.Id) ? -1 : next.FindIndex(s => s.User?.Id == user.Id);
+            if (index >= 0)
+            {
+                state.AccountId = next[index].AccountId;
+                next[index] = state;
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(user?.Id)) state.AccountId = user.Id;
+                next.Add(state);
+            }
+            Commit(next.ToArray());
+            _pending = null;
+            _sessionRevision = Guid.NewGuid().ToString("N");
+            _lastAuthorizedAccountId = state.AccountId;
+        }
+        _logger?.LogInformation("OAuth login ok");
+    }
+
+    // All mutations are serialized by _sync. Publish only after durable storage succeeds.
+    private void Commit(OAuthTokenState[] next, bool rotated = false)
+    {
         try
         {
-            _store.Save(state);
+            _store.SaveAccounts(next);
         }
         catch (Exception ex)
         {
             _logger?.LogWarning("OAuth token save failed: {ErrorType}", ex.GetType().Name);
             throw new ApiException(OAuthErrors.Storage());
         }
-
-        lock (_sync)
-        {
-            _tokens = state;
-            _generation++;
-            if (ReferenceEquals(_pending, pending))
-            {
-                _pending = null;
-            }
-        }
-
-        _logger?.LogInformation("OAuth login ok");
-    }
-
-    private async Task ClearTokensAsync(bool clearPending = false)
-    {
-        lock (_sync)
-        {
-            _tokens = null;
-            _generation++;
-            if (clearPending)
-            {
-                _pending = null;
-            }
-        }
-
-        _store.Clear();
-        await Task.CompletedTask.ConfigureAwait(false);
+        if (!rotated && Current != next.FirstOrDefault()) _selection++;
+        _accounts = next;
+        if (!_accounts.Any(s => s.AccountId == _lastAuthorizedAccountId)) _lastAuthorizedAccountId = null;
     }
 
     private void EnsureConfigured()

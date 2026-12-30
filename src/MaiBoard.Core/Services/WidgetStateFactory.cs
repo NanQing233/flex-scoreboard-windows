@@ -35,15 +35,18 @@ public static class WidgetStateFactory
             PlayerName: player.Name,
             Rating: player.Rating,
             Best15Total: store.Best15Total,
-            Best15: store.Best15.Take(8).ToList(),
+            // Keep the complete lists here. Native-score rules can promote any row, so the
+            // projection must see the whole list before widget cards paginate it. Official
+            // totals are stored separately and are never recomputed from display ratings.
+            Best15: store.Best15.ToList(),
             UpdatedAt: updatedAt ?? DateTimeOffset.Now,
-            Best35: store.Best35.Take(8).ToList(),
+            Best35: store.Best35.ToList(),
             Best35Total: store.Best35Total,
-            ApScores: store.AllPerfectScores.Take(8).ToList(),
-            FcScores: store.FullComboScores.Take(8).ToList(),
-            DxSelections: store.DxSelections.Take(10).ToList(),
-            StandardSelections: store.StandardSelections.Take(10).ToList(),
-            Recents: store.Recents.Take(8).ToList(),
+            ApScores: store.AllPerfectScores.ToList(),
+            FcScores: store.FullComboScores.ToList(),
+            DxSelections: store.DxSelections.ToList(),
+            StandardSelections: store.StandardSelections.ToList(),
+            Recents: store.Recents.ToList(),
             RatingTrend: store.RatingTrend.TakeLast(60).ToList(),
             UploadHeatmap: store.UploadHeatmap.TakeLast(120).ToList(),
             FeaturedSongProgress: store.FeaturedSongProgress is { } progress

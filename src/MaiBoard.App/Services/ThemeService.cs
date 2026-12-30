@@ -1,4 +1,6 @@
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Storage;
 using Windows.UI;
@@ -141,6 +143,27 @@ public static class ThemeService
         catch
         {
         }
+    }
+
+    public static void ApplyBackdrop(Window window, Grid root)
+    {
+        try
+        {
+            if (MicaController.IsSupported())
+            {
+                // WinUI tracks the content's theme and window activation for this backdrop.
+                window.SystemBackdrop ??= new MicaBackdrop { Kind = MicaKind.BaseAlt };
+                root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                return;
+            }
+        }
+        catch (Exception error)
+        {
+            App.LogError("Applying Mica backdrop", error);
+        }
+
+        // Restore the style's theme-aware solid fill, including later light/dark changes.
+        root.ClearValue(Panel.BackgroundProperty);
     }
 
     public static ElementTheme ToElementTheme(ThemePreference preference) => preference switch

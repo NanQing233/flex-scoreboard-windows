@@ -46,7 +46,7 @@ public sealed class OAuthDataService
         var started = Stopwatch.StartNew();
         _logger.LogInformation("OAuth maimai snapshot started");
 
-        var token = await _session.GetAccessTokenAsync(ct).ConfigureAwait(false);
+        var token = await _session.GetGrantAsync(ct).ConfigureAwait(false);
         var player = await FetchRequiredPlayerAsync("maimai", token, t => _api.GetMaimaiPlayerAsync(t, ct), ct).ConfigureAwait(false);
         var playerProfileName = player.Name;
 
@@ -95,7 +95,7 @@ public sealed class OAuthDataService
             snapshot.Warnings.Count,
             started.ElapsedMilliseconds);
         _ = playerProfileName;
-        return snapshot;
+        return ForCurrentAccount(token, snapshot);
     }
 
     public async Task<ChuniSnapshot> GetChunithmSnapshotAsync(CancellationToken ct)
@@ -103,7 +103,7 @@ public sealed class OAuthDataService
         var started = Stopwatch.StartNew();
         _logger.LogInformation("OAuth chunithm snapshot started");
 
-        var token = await _session.GetAccessTokenAsync(ct).ConfigureAwait(false);
+        var token = await _session.GetGrantAsync(ct).ConfigureAwait(false);
         var player = await FetchRequiredPlayerAsync("chunithm", token, t => _api.GetChuniPlayerAsync(t, ct), ct).ConfigureAwait(false);
 
         var bestsTask = FetchOptionalAsync("chuni_bests", token, t => _api.GetChuniBestsAsync(t, ct), ct);
@@ -154,7 +154,7 @@ public sealed class OAuthDataService
             snapshot.ScoresTotal,
             snapshot.Warnings.Count,
             started.ElapsedMilliseconds);
-        return snapshot;
+        return ForCurrentAccount(token, snapshot);
     }
 
     // ---------- all scores ----------
@@ -163,7 +163,7 @@ public sealed class OAuthDataService
     {
         var normalizedGame = NormalizeGame(game);
         var started = Stopwatch.StartNew();
-        var token = await _session.GetAccessTokenAsync(ct).ConfigureAwait(false);
+        var token = await _session.GetGrantAsync(ct).ConfigureAwait(false);
 
         if (normalizedGame == "maimai")
         {
@@ -221,7 +221,7 @@ public sealed class OAuthDataService
             };
 
             _logger.LogInformation("OAuth scores ok: game=maimai, total={Total}, elapsedMs={ElapsedMs}", scores.Count, started.ElapsedMilliseconds);
-            return new OAuthScoresResponse("maimai", player.Name ?? string.Empty, scores.Count, scores, summary);
+            return ForCurrentAccount(token, new OAuthScoresResponse("maimai", player.Name ?? string.Empty, scores.Count, scores, summary));
         }
 
         {
@@ -279,7 +279,7 @@ public sealed class OAuthDataService
             };
 
             _logger.LogInformation("OAuth scores ok: game=chunithm, total={Total}, elapsedMs={ElapsedMs}", scores.Count, started.ElapsedMilliseconds);
-            return new OAuthScoresResponse("chunithm", player.Name ?? string.Empty, scores.Count, scores, summary);
+            return ForCurrentAccount(token, new OAuthScoresResponse("chunithm", player.Name ?? string.Empty, scores.Count, scores, summary));
         }
     }
 
@@ -287,13 +287,13 @@ public sealed class OAuthDataService
 
     public async Task<OAuthFriendsResponse> GetFriendsAsync(CancellationToken ct)
     {
-        var token = await _session.GetAccessTokenAsync(ct).ConfigureAwait(false);
+        var token = await _session.GetGrantAsync(ct).ConfigureAwait(false);
         try
         {
             var response = await CallWithRefreshAsync(token, t => _api.GetFriendsAsync(t, ct), ct).ConfigureAwait(false);
             var mapped = OAuthMapper.MapFriends(response);
             _logger.LogInformation("OAuth friends ok: count={Count}", mapped.Friends.Count);
-            return mapped;
+            return ForCurrentAccount(token, mapped);
         }
         catch (ApiException)
         {
@@ -331,7 +331,7 @@ public sealed class OAuthDataService
         }
 
         var normalizedSongType = NormalizeSongType(songType);
-        var token = await _session.GetAccessTokenAsync(ct).ConfigureAwait(false);
+        var token = await _session.GetGrantAsync(ct).ConfigureAwait(false);
 
         var entries = await FetchCollectionListAsync(
             "ranking",
@@ -351,7 +351,7 @@ public sealed class OAuthDataService
             .Select(OAuthMapper.MapRankingEntry)
             .ToList();
         _logger.LogInformation("OAuth ranking ok: game={Game}, count={Count}", normalizedGame, ranking.Count);
-        return new OAuthRankingResponse(normalizedGame, songId, levelIndex, ranking);
+        return ForCurrentAccount(token, new OAuthRankingResponse(normalizedGame, songId, levelIndex, ranking));
     }
 
     // ---------- single-chart history ----------
@@ -373,7 +373,7 @@ public sealed class OAuthDataService
         }
 
         var normalizedSongType = NormalizeSongType(songType);
-        var token = await _session.GetAccessTokenAsync(ct).ConfigureAwait(false);
+        var token = await _session.GetGrantAsync(ct).ConfigureAwait(false);
         var raw = await FetchRequiredAsync(
             "maimai_history",
             token,
@@ -382,7 +382,7 @@ public sealed class OAuthDataService
         var catalog = await _maimaiMetadata.GetAsync(ct).ConfigureAwait(false);
         var history = LxnsMapper.MapHistory(raw, catalog);
         _logger.LogInformation("OAuth maimai history ok: songId={SongId}, levelIndex={LevelIndex}, count={Count}", songId, difficultyIndex, history.Count);
-        return history;
+        return ForCurrentAccount(token, history);
     }
 
     public async Task<IReadOnlyList<ChuniPlayedChart>> GetChuniHistoryAsync(
@@ -400,7 +400,7 @@ public sealed class OAuthDataService
             throw new ApiException(OAuthErrors.InvalidRequest("level_index 必须在 0 到 5 之间"));
         }
 
-        var token = await _session.GetAccessTokenAsync(ct).ConfigureAwait(false);
+        var token = await _session.GetGrantAsync(ct).ConfigureAwait(false);
         var raw = await FetchRequiredAsync(
             "chuni_history",
             token,
@@ -409,7 +409,7 @@ public sealed class OAuthDataService
         var catalog = await _chuniMetadata.GetAsync(ct).ConfigureAwait(false);
         var history = ChuniMapper.MapHistory(raw, catalog);
         _logger.LogInformation("OAuth chuni history ok: songId={SongId}, levelIndex={LevelIndex}, count={Count}", songId, difficultyIndex, history.Count);
-        return history;
+        return ForCurrentAccount(token, history);
     }
 
     public async Task<OAuthCollectionsResponse> GetCollectionsAsync(string? game, string? type, CancellationToken ct)
@@ -431,7 +431,7 @@ public sealed class OAuthDataService
                     : "maimai 的 type 仅支持 trophies、icons、plates、frames"));
         }
 
-        var token = await _session.GetAccessTokenAsync(ct).ConfigureAwait(false);
+        var token = await _session.GetGrantAsync(ct).ConfigureAwait(false);
         var items = await FetchCollectionListAsync(
             "collections",
             token,
@@ -443,10 +443,18 @@ public sealed class OAuthDataService
             .Select(OAuthMapper.MapCollectionItem)
             .ToList();
         _logger.LogInformation("OAuth collections ok: game={Game}, type={Type}, count={Count}", normalizedGame, normalizedType, mapped.Count);
-        return new OAuthCollectionsResponse(normalizedGame, normalizedType, mapped);
+        return ForCurrentAccount(token, new OAuthCollectionsResponse(normalizedGame, normalizedType, mapped));
     }
 
     // ---------- upstream call helpers ----------
+
+    // A switch or logout bumps the selection. Discard a payload captured for the previous one
+    // instead of handing the caller's new account another account's scores.
+    private T ForCurrentAccount<T>(OAuthSessionService.Grant token, T value)
+    {
+        _session.CheckSelection(token.Selection);
+        return value;
+    }
 
     /// <summary>
     /// Performs one authorized resource call. If the upstream answers 401 (e.g. the access token
@@ -454,19 +462,19 @@ public sealed class OAuthDataService
     /// original request is retried once with the new access token. Only a refresh failure, or a
     /// second 401 after a successful refresh, ends the session with 401 oauth_required.
     /// </summary>
-    private async Task<T> CallWithRefreshAsync<T>(string token, Func<string, Task<T>> call, CancellationToken ct)
+    private async Task<T> CallWithRefreshAsync<T>(OAuthSessionService.Grant token, Func<string, Task<T>> call, CancellationToken ct)
     {
         try
         {
-            return await call(token).ConfigureAwait(false);
+            return await call(token.State.AccessToken).ConfigureAwait(false);
         }
         catch (OAuthUpstreamException ex) when (ex.Kind == OAuthUpstreamKind.Unauthorized)
         {
             _logger.LogWarning("OAuth upstream rejected access token; refreshing once and retrying");
-            var refreshed = await _session.RefreshAfterUnauthorizedAsync(token, ct).ConfigureAwait(false);
+            var refreshed = await _session.RefreshAsync(token, ct).ConfigureAwait(false);
             try
             {
-                return await call(refreshed).ConfigureAwait(false);
+                return await call(refreshed.State.AccessToken).ConfigureAwait(false);
             }
             catch (OAuthUpstreamException retry) when (retry.Kind == OAuthUpstreamKind.Unauthorized)
             {
@@ -477,7 +485,7 @@ public sealed class OAuthDataService
         }
     }
 
-    private async Task<T> FetchRequiredPlayerAsync<T>(string game, string token, Func<string, Task<T>> call, CancellationToken ct)
+    private async Task<T> FetchRequiredPlayerAsync<T>(string game, OAuthSessionService.Grant token, Func<string, Task<T>> call, CancellationToken ct)
     {
         try
         {
@@ -501,7 +509,7 @@ public sealed class OAuthDataService
         }
     }
 
-    private async Task<T> FetchRequiredAsync<T>(string endpoint, string token, Func<string, Task<T>> call, CancellationToken ct)
+    private async Task<T> FetchRequiredAsync<T>(string endpoint, OAuthSessionService.Grant token, Func<string, Task<T>> call, CancellationToken ct)
     {
         try
         {
@@ -517,7 +525,7 @@ public sealed class OAuthDataService
         }
     }
 
-    private async Task<List<T>> FetchScoresListAsync<T>(string token, Func<string, Task<List<T>>> call, CancellationToken ct)
+    private async Task<List<T>> FetchScoresListAsync<T>(OAuthSessionService.Grant token, Func<string, Task<List<T>>> call, CancellationToken ct)
     {
         try
         {
@@ -538,7 +546,7 @@ public sealed class OAuthDataService
         }
     }
 
-    private async Task<List<T>> FetchCollectionListAsync<T>(string endpoint, string token, Func<string, Task<List<T>>> call, CancellationToken ct, bool notFoundUnavailable = false)
+    private async Task<List<T>> FetchCollectionListAsync<T>(string endpoint, OAuthSessionService.Grant token, Func<string, Task<List<T>>> call, CancellationToken ct, bool notFoundUnavailable = false)
     {
         try
         {
@@ -559,7 +567,7 @@ public sealed class OAuthDataService
         }
     }
 
-    private async Task<ApiException> MapDataFailureAsync(string endpoint, string token, OAuthUpstreamException ex)
+    private async Task<ApiException> MapDataFailureAsync(string endpoint, OAuthSessionService.Grant token, OAuthUpstreamException ex)
     {
         if (ex.Kind == OAuthUpstreamKind.Unauthorized)
         {
@@ -578,7 +586,7 @@ public sealed class OAuthDataService
         return new ApiException(OAuthErrors.Upstream());
     }
 
-    private async Task<FetchResult<T>> FetchOptionalAsync<T>(string endpoint, string token, Func<string, Task<T>> call, CancellationToken ct)
+    private async Task<FetchResult<T>> FetchOptionalAsync<T>(string endpoint, OAuthSessionService.Grant token, Func<string, Task<T>> call, CancellationToken ct)
     {
         try
         {
@@ -645,6 +653,7 @@ public sealed class OAuthDataService
 
     private static OAuthNormalizedScore MapMaimaiNormalized(LxnsScore raw, ChartScore chart) => new()
     {
+        Lxns = raw.RawScore,
         SongId = chart.SongId,
         Title = chart.Title,
         Artist = chart.Artist,
@@ -666,6 +675,7 @@ public sealed class OAuthDataService
 
     private static OAuthNormalizedScore MapChuniNormalized(LxnsChuniScore raw, ChuniChartScore chart) => new()
     {
+        Lxns = raw.RawScore,
         SongId = chart.SongId,
         Title = chart.Title,
         Artist = chart.Artist,

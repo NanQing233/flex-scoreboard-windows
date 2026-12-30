@@ -10,12 +10,12 @@
 
   <Identity
     Name="MaiBoard.Prototype"
-    Publisher="CN=MaiBoard Dev"
-    Version="0.1.0.0" />
+    Publisher="CN=NanQing"
+        Version="1.0.0.0" />
 
   <Properties>
     <DisplayName>ms-resource:AppDisplayName</DisplayName>
-    <PublisherDisplayName>MaiBoard Dev</PublisherDisplayName>
+    <PublisherDisplayName>NanQing</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
@@ -26,7 +26,6 @@
 
   <Resources>
     <Resource Language="zh-CN" />
-    <Resource Language="en-US" />
   </Resources>
 
   <Applications>

@@ -1,8 +1,14 @@
+using MaiBoard.Core.Plugins;
+
 namespace MaiBoard.Core.Models;
 
 /// <summary>
 /// The small, self-contained B15 payload shared between the main window and the
 /// out-of-process widget provider. It intentionally contains no developer key or friend code.
+/// Score lists are kept in full so widget cards can paginate every row; when native-score
+/// rules are active the lists contain the projected display order and ratings, while the
+/// official totals remain untouched. <see cref="ScoreStyle"/> carries the resolved rule
+/// colours so widgets can mirror the main window's single-chart styling.
 /// </summary>
 public sealed record B15WidgetState(
     bool IsSampleData,
@@ -29,4 +35,5 @@ public sealed record B15WidgetState(
     int FcPlusCount = 0,
     int RecentsTotal = 0,
     bool IsLoggedOut = false,
-    int ScoresTotal = 0);
+    int ScoresTotal = 0,
+    NativeScoreStyle? ScoreStyle = null);

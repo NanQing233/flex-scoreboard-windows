@@ -1,5 +1,6 @@
 using MaiBoard.Core.Models;
 using MaiBoard.Core.Services;
+using MaiBoard.Plugins;
 using Microsoft.Windows.Widgets.Providers;
 
 namespace MaiBoard.Widgets;
@@ -9,24 +10,30 @@ public static class WidgetSyncService
 {
     private static readonly SemaphoreSlim PublishGate = new(1, 1);
     private static readonly object UpdateGate = new();
+    private static int _publishGeneration;
+
+    static WidgetSyncService()
+    {
+        PluginManager.Changed += () => _ = PublishAllAsync();
+    }
 
     public static Task PublishAndRefreshAsync()
     {
-        var state = WidgetStateFactory.FromStore(App.Store);
+        var state = WidgetProjection.Apply(WidgetStateFactory.FromStore(App.Store), NativeScoreRules.Active("maimai"));
         return PublishAndRefreshAsync(() => WidgetStateStore.Publish(state));
     }
 
     public static Task PublishChuniAndRefreshAsync()
     {
-        var state = App.ChuniState;
+        var state = WidgetProjection.Apply(App.ChuniState, NativeScoreRules.Active("chunithm"));
         return PublishAndRefreshAsync(() => ChuniWidgetStateStore.Publish(state));
     }
 
     /// <summary>Used at app start so both game sections begin in their sample state.</summary>
     public static Task PublishAllAsync()
     {
-        var mai = WidgetStateFactory.FromStore(App.Store);
-        var chuni = App.ChuniState;
+        var mai = WidgetProjection.Apply(WidgetStateFactory.FromStore(App.Store), NativeScoreRules.Active("maimai"));
+        var chuni = WidgetProjection.Apply(App.ChuniState, NativeScoreRules.Active("chunithm"));
         return PublishAndRefreshAsync(() =>
         {
             WidgetStateStore.Publish(mai);
@@ -61,11 +68,14 @@ public static class WidgetSyncService
     private static async Task PublishAndRefreshAsync(Action publish)
     {
         ArgumentNullException.ThrowIfNull(publish);
+        var generation = Interlocked.Increment(ref _publishGeneration);
         await PublishGate.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (generation != Volatile.Read(ref _publishGeneration)) return;
             await Task.Run(() =>
             {
+                if (generation != Volatile.Read(ref _publishGeneration)) return;
                 var published = false;
                 try
                 {

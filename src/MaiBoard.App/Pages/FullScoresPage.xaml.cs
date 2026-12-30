@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using MaiBoard.Controls;
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using MaiBoard.Services;
 using Microsoft.UI.Text;
@@ -27,6 +29,8 @@ public sealed partial class FullScoresPage : Page
     private bool _syncingSort = true;
     private long _total;
     private List<ScoreRow> _rows = new();
+    private List<ScoreRow> _sourceRows = new();
+    private IReadOnlyList<NativeScoreRule> _nativeRules = Array.Empty<NativeScoreRule>();
     private CancellationTokenSource? _cts;
 
     public FullScoresPage()
@@ -41,10 +45,13 @@ public sealed partial class FullScoresPage : Page
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _cts?.Cancel();
+        PluginManager.Changed -= OnPluginsChanged;
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        PluginManager.Changed -= OnPluginsChanged;
+        PluginManager.Changed += OnPluginsChanged;
         if (_loaded) return;
         _loaded = true;
         await LoadAsync();
@@ -63,6 +70,7 @@ public sealed partial class FullScoresPage : Page
         _hasData = false;
         _ready = false;
         _rows = new List<ScoreRow>();
+        _sourceRows = new List<ScoreRow>();
         _total = 0;
         PlayerText.Text = "玩家：—";
         BadgeText.Text = "加载中…";
@@ -160,11 +168,8 @@ public sealed partial class FullScoresPage : Page
         }
 
         // Default order: single-chart rating first, then achievement / score as the tie breaker.
-        _rows = rows
-            .OrderByDescending(row => isChuni ? (row.Rating ?? 0d) : (row.DxRating ?? 0d))
-            .ThenByDescending(row => isChuni ? (double)(row.Score ?? 0L) : (row.Achievements ?? 0d))
-            .ThenBy(row => row.Title, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        _sourceRows = rows;
+        RefreshNativeRows();
 
         var total = OAuthPageJson.Lng(root, "total", "totalCount", "total_count");
         if (summary.ValueKind == JsonValueKind.Object)
@@ -205,6 +210,39 @@ public sealed partial class FullScoresPage : Page
         UpdateFooter();
     }
 
+    private void RefreshNativeRows()
+    {
+        var isChuni = _isChuni;
+        _nativeRules = NativeScoreRules.Active(isChuni ? "chunithm" : "maimai");
+        _rows = _sourceRows.Select(row =>
+        {
+            // MetricsAvailable is the single gate for native-score rules and plugin styles on
+            // this page, matching ChartScore.MetricsAvailable on the other pages. Rows without
+            // cached achievements/score and rating keep their raw values untouched.
+            if (!row.MetricsAvailable) return row;
+            var rating = isChuni ? row.Rating : row.DxRating;
+            if (rating is null) return row;
+            var score = isChuni ? (double?)row.Score : row.Achievements;
+            var level = NativeScoreProjection.ParseLevel(row.Level);
+            var original = rating.Value;
+            var projected = NativeScoreProjection.ApplyRules(original, row.Constant, score, level, _nativeRules);
+            return isChuni ? row with { Rating = projected, OriginalRating = original }
+                : row with { DxRating = projected, OriginalRating = original };
+        })
+            .OrderByDescending(row => isChuni ? (row.Rating ?? 0d) : (row.DxRating ?? 0d))
+            .ThenByDescending(row => isChuni ? (double)(row.Score ?? 0L) : (row.Achievements ?? 0d))
+            .ThenBy(row => row.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private void OnPluginsChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!_hasData) return;
+        RefreshNativeRows();
+        RenderMetrics(_rows, _isChuni, _total);
+        ApplyFilter();
+    });
+
     private void RenderMetrics(List<ScoreRow> rows, bool isChuni, long total)
     {
         var apPlus = 0;
@@ -240,6 +278,10 @@ public sealed partial class FullScoresPage : Page
                 maxText = rounded.ToString("N0", culture);
                 maxBrush = GameColors.MaimaiRatingBrush(rounded);
             }
+            if (_nativeRules.Count > 0 && NativeScoreStyle.Resolve(_nativeRules, hasScore: true, hasRating: true).RatingColor is string ratingColor)
+            {
+                maxBrush = Palette.Brush(ratingColor);
+            }
         }
 
         var apPlusText = apPlus.ToString("N0", culture);
@@ -268,7 +310,7 @@ public sealed partial class FullScoresPage : Page
                 isChuni ? "AJC / AJ" : "AP+ / AP",
                 24),
             fcMetric,
-            PageUi.MetricCard(maxText, "最高单曲 Rating", maxBrush, 24),
+            PageUi.MetricCard(maxText, _nativeRules.Count > 0 ? "最高单曲 Rating（插件计算）" : "最高单曲 Rating", maxBrush, 24),
         };
 
         MetricsGrid.Children.Clear();
@@ -369,7 +411,10 @@ public sealed partial class FullScoresPage : Page
         var rowElements = new List<UIElement>(shown.Count);
         foreach (var row in shown)
         {
-            rowElements.Add(BuildRow(row, _isChuni));
+            var style = NativeScoreStyle.Resolve(_nativeRules,
+                row.MetricsAvailable,
+                row.MetricsAvailable);
+            rowElements.Add(BuildRow(row, _isChuni, style, _nativeRules.Count > 0 && row.MetricsAvailable));
         }
 
         RowsRepeater.ItemsSource = rowElements;
@@ -399,7 +444,7 @@ public sealed partial class FullScoresPage : Page
         return true;
     }
 
-    private static Button BuildRow(ScoreRow score, bool isChuni)
+    private static Button BuildRow(ScoreRow score, bool isChuni, NativeScoreStyle style, bool customRating)
     {
         var culture = CultureInfo.InvariantCulture;
         var grid = new Grid { ColumnSpacing = 14 };
@@ -520,6 +565,7 @@ public sealed partial class FullScoresPage : Page
                     ? GameColors.MaimaiRankBrush(maimaiAchievement)
                     : PageUi.Primary;
         }
+        if (style.AchievementColor is string achievementColor) mainBrush = Palette.Brush(achievementColor);
 
         var mainBlock = PageUi.Text(
             mainText,
@@ -533,7 +579,7 @@ public sealed partial class FullScoresPage : Page
 
         // Secondary score: the game's own rating, coloured with the matching rating palette.
         var ratingLine = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
-        var ratingCaption = PageUi.Text("RATING", "AppCaptionTextStyle", 9, FontWeights.SemiBold, PageUi.Tertiary);
+        var ratingCaption = PageUi.Text(customRating ? "插件计算" : "RATING", "AppCaptionTextStyle", 9, FontWeights.SemiBold, PageUi.Tertiary);
         ratingCaption.CharacterSpacing = 80;
         ratingCaption.VerticalAlignment = VerticalAlignment.Center;
         ratingLine.Children.Add(ratingCaption);
@@ -556,11 +602,16 @@ public sealed partial class FullScoresPage : Page
             }
         }
 
+        if (style.RatingColor is string ratingColor) ratingBrush = Palette.Brush(ratingColor);
+
         var ratingBlock = PageUi.Text(ratingText, "AppBodyTextStyle", 15, FontWeights.Bold, ratingBrush);
         ratingBlock.TextWrapping = TextWrapping.NoWrap;
         ratingBlock.VerticalAlignment = VerticalAlignment.Center;
         ratingLine.Children.Add(ratingBlock);
-        right.Children.Add(ratingLine);
+        if (style.RatingBackground is string background)
+            right.Children.Add(new Border { Background = Palette.Brush(background), CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 2, 4, 2), HorizontalAlignment = HorizontalAlignment.Right, Child = ratingLine });
+        else
+            right.Children.Add(ratingLine);
 
         var captionParts = new List<string>();
         var rankText = ChuniUi.RankLabel(score.Rank);
@@ -644,11 +695,11 @@ public sealed partial class FullScoresPage : Page
         score.Achievements ?? 0d,
         Convert.ToInt32(score.DxScore ?? 0),
         score.DxStar ?? 0,
-        Convert.ToInt32(score.DxRating ?? 0d),
+        Convert.ToInt32(score.OriginalRating ?? score.DxRating ?? 0d),
         score.Fc.Kind,
         ParseFsType(score.FsLabel),
         score.CoverUrl,
-        score.Achievements.HasValue);
+        score.MetricsAvailable);
 
     private static ChuniChartScore ToChuniChart(ScoreRow score) => new(
         score.SongId,
@@ -659,14 +710,14 @@ public sealed partial class FullScoresPage : Page
         score.Level,
         score.Constant,
         Convert.ToInt32(score.Score ?? 0),
-        score.Rating ?? 0d,
+        score.OriginalRating ?? score.Rating ?? 0d,
         score.OverPower ?? 0d,
         string.Empty,
         score.Fc.Raw,
         score.FullChainLabel,
         score.Rank,
         score.CoverUrl,
-        score.Score.HasValue || score.Achievements.HasValue);
+        score.MetricsAvailable);
 
     private static Brush DifficultyBrush(int index) => index is >= 0 and <= 4
         ? Palette.DifficultyBrush((ChartDifficulty)index)
@@ -739,7 +790,12 @@ public sealed partial class FullScoresPage : Page
             fullChainLabel,
             rank.Trim(),
             coverUrl,
-            uploadTime);
+            uploadTime)
+        {
+            MetricsAvailable = isChuni
+                ? score.HasValue && rating.HasValue
+                : achievements.HasValue && dxRating.HasValue,
+        };
     }
 
     private static string ResolveDifficultyName(string? raw, int index, bool isChuni)
@@ -768,6 +824,8 @@ public sealed partial class FullScoresPage : Page
         string? CoverUrl,
         string UploadTime)
     {
+        public double? OriginalRating { get; init; }
+        public bool MetricsAvailable { get; init; }
         public bool IsFullCombo => Fc.IsFullCombo;
         public bool IsAllPerfectPlus => Fc.IsAllPerfectPlus;
         public bool IsAllPerfect => Fc.IsAllPerfect;

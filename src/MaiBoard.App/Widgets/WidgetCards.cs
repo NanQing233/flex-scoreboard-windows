@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
 
 namespace MaiBoard.Widgets;
 
@@ -99,7 +100,7 @@ public static class WidgetCards
             var top = scores.Skip(pageStart).Take(pageSize).ToList();
             for (var i = 0; i < top.Count; i++)
             {
-                body.Add(ScoreRow(top[i], $"{pageStart + i + 1:00}", state.IsSampleData));
+                body.Add(ScoreRow(top[i], $"{pageStart + i + 1:00}", state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -109,6 +110,8 @@ public static class WidgetCards
 
     public static string BuildOverview(string? widgetSize, B15WidgetState state, int scrollPage = 0)
     {
+        // Overview deliberately reports official totals/counts only. It does not contain a
+        // single-chart list, so there are no plugin-projected per-chart values to show here.
         var size = B15WidgetCard.NormalizeSize(widgetSize);
         var body = new JsonArray
         {
@@ -146,7 +149,7 @@ public static class WidgetCards
         {
             foreach (var row in rows.Skip(pager.Page * pageSize).Take(pageSize))
             {
-                body.Add(ScoreRow(row.Score, row.Label, state.IsSampleData));
+                body.Add(ScoreRow(row.Score, row.Label, state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -180,7 +183,7 @@ public static class WidgetCards
             var pageRows = scores.Skip(pageStart).Take(pageSize).ToList();
             for (var i = 0; i < pageRows.Count; i++)
             {
-                body.Add(ScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData));
+                body.Add(ScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -218,7 +221,7 @@ public static class WidgetCards
             var pageRows = scores.Skip(pageStart).Take(pageSize).ToList();
             for (var i = 0; i < pageRows.Count; i++)
             {
-                body.Add(ScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData));
+                body.Add(ScoreRow(pageRows[i], $"{pageStart + i + 1:00}", state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -255,7 +258,7 @@ public static class WidgetCards
         {
             foreach (var played in recents.Skip(pager.Page * pageSize).Take(pageSize))
             {
-                body.Add(RecentRow(played, state.IsSampleData));
+                body.Add(RecentRow(played, state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -290,7 +293,7 @@ public static class WidgetCards
             var rank = pageStart + 1;
             foreach (var score in apScores.Skip(pageStart).Take(pageSize))
             {
-                body.Add(ScoreRow(score, $"{rank++:00}", state.IsSampleData));
+                body.Add(ScoreRow(score, $"{rank++:00}", state.IsSampleData, state.ScoreStyle));
             }
         }
 
@@ -317,7 +320,7 @@ public static class WidgetCards
         {
             foreach (var row in rows.Skip(pager.Page * pageSize).Take(pageSize))
             {
-                body.Add(ScoreRow(row.Score, row.Label, state.IsSampleData, includeType: false));
+                body.Add(ScoreRow(row.Score, row.Label, state.IsSampleData, state.ScoreStyle, includeType: false));
             }
         }
 
@@ -438,6 +441,7 @@ public static class WidgetCards
 
         var chart = progress.Chart;
         var value = chart.MetricsAvailable ? $"+{chart.DxRating}" : "—";
+        var chartStyle = chart.MetricsAvailable ? state.ScoreStyle : null;
         var body = new JsonArray
         {
             Header(
@@ -445,9 +449,11 @@ public static class WidgetCards
                 "聚焦曲目",
                 value,
                 size,
-                chart.MetricsAvailable ? B15WidgetCard.MaimaiRatingColor(state.Rating) : null),
+                B15WidgetCard.AdaptiveColor(chartStyle?.RatingColor)
+                    ?? (chart.MetricsAvailable ? B15WidgetCard.MaimaiRatingColor(state.Rating) : null),
+                valueBackground: chartStyle?.RatingBackground),
         };
-        body.Add(ScoreRow(chart, "单曲", state.IsSampleData, showRank: false));
+        body.Add(ScoreRow(chart, "单曲", state.IsSampleData, state.ScoreStyle, showRank: false));
         var history = progress.History.OrderBy(entry => entry.PlayedAt).ToList();
         var pageSize = B15WidgetCard.DetailPageSize(size);
         var isSmall = size == "small";
@@ -489,7 +495,7 @@ public static class WidgetCards
         return Wrap(body, pager.Page, pager.Pages);
     }
 
-    private static JsonObject Header(string title, string subtitle, string value, string widgetSize, string? valueColor = null, bool showSubtitle = true)
+    private static JsonObject Header(string title, string subtitle, string value, string widgetSize, string? valueColor = null, bool showSubtitle = true, string? valueBackground = null)
     {
         var leftItems = new JsonArray
         {
@@ -504,18 +510,19 @@ public static class WidgetCards
         {
             ["type"] = "ColumnSet",
             ["spacing"] = "None",
-            ["columns"] = HeaderColumns(leftItems, value, widgetSize, valueColor),
+            ["columns"] = HeaderColumns(leftItems, value, widgetSize, valueColor, valueBackground),
         };
     }
 
-    private static JsonArray HeaderColumns(JsonArray leftItems, string value, string widgetSize, string? valueColor)
+    private static JsonArray HeaderColumns(JsonArray leftItems, string value, string widgetSize, string? valueColor, string? valueBackground = null)
     {
         var columns = new JsonArray { Column("stretch", leftItems) };
         if (!string.IsNullOrWhiteSpace(value))
         {
+            var valueBlock = Text(value, widgetSize == "small" ? "Medium" : "Large", bold: true, alignRight: true, wrap: false, spacing: "None", color: valueColor);
             columns.Add(Column("auto", new JsonArray
             {
-                Text(value, widgetSize == "small" ? "Medium" : "Large", bold: true, alignRight: true, wrap: false, spacing: "None", color: valueColor),
+                B15WidgetCard.ApplyRatingBackground(valueBlock, valueBackground),
             }));
         }
 
@@ -532,16 +539,19 @@ public static class WidgetCards
         _ => "Default", // Normal, null, or an unknown value
     };
 
-    private static JsonObject ScoreRow(ChartScore score, string leading, bool isSampleData, bool includeType = false, bool showRank = true)
+    private static JsonObject ScoreRow(ChartScore score, string leading, bool isSampleData, NativeScoreStyle? style = null, bool includeType = false, bool showRank = true)
     {
+        var rowStyle = score.MetricsAvailable ? style : null;
         var fcColor = FcColor(score.Fc);
         var meta = $"{DifficultyShort(score.Difficulty)} {score.Level} · " + (score.MetricsAvailable ? $"{score.Achievements:0.00}%" : "—");
         if (includeType) meta = $"{score.Type.ToDisplayName()} · {meta}";
         if (score.Fc != FcType.None) meta += $" · {score.Fc.ToBadgeText()}";
         var metaBlock = Text(meta, "ExtraSmall", subtle: true, wrap: false, maxLines: 1, spacing: "None");
-        if (fcColor is not null) metaBlock["color"] = fcColor;
+        if (B15WidgetCard.AdaptiveColor(rowStyle?.AchievementColor) is string achievementColor) metaBlock["color"] = achievementColor;
+        else if (fcColor is not null) metaBlock["color"] = fcColor;
         var title = showRank ? $"{leading}  {score.Title}" : score.Title;
         var ratingText = score.MetricsAvailable ? $"+{score.DxRating}" : "—";
+        var ratingBlock = Text(ratingText, "Small", bold: true, color: B15WidgetCard.AdaptiveColor(rowStyle?.RatingColor) ?? "Accent", alignRight: true, wrap: false, spacing: "None");
         return ColumnSet(new JsonArray
         {
             Column("auto", new JsonArray { Image(CoverSource(score, isSampleData), 40, score.Title + (isSampleData ? " 占位曲绘" : " 曲绘")) }, center: true),
@@ -552,19 +562,21 @@ public static class WidgetCards
             }, center: true),
             Column("auto", new JsonArray
             {
-                Text(ratingText, "Small", bold: true, color: "Accent", alignRight: true, wrap: false, spacing: "None"),
+                B15WidgetCard.ApplyRatingBackground(ratingBlock, rowStyle?.RatingBackground),
             }, center: true),
         }, "Small");
     }
 
-    private static JsonObject RecentRow(PlayedChart played, bool isSampleData)
+    private static JsonObject RecentRow(PlayedChart played, bool isSampleData, NativeScoreStyle? style = null)
     {
         var score = played.Chart;
+        var rowStyle = score.MetricsAvailable ? style : null;
         var meta = $"{DifficultyShort(score.Difficulty)} {score.Level} · " + (score.MetricsAvailable ? $"{score.Achievements:0.00}%" : "—");
         if (score.Fc != FcType.None) meta += $" · {score.Fc.ToBadgeText()}";
         var metaBlock = Text(meta, "ExtraSmall", subtle: true, wrap: false, maxLines: 1, spacing: "None");
         var fcColor = FcColor(score.Fc);
-        if (fcColor is not null) metaBlock["color"] = fcColor;
+        if (B15WidgetCard.AdaptiveColor(rowStyle?.AchievementColor) is string achievementColor) metaBlock["color"] = achievementColor;
+        else if (fcColor is not null) metaBlock["color"] = fcColor;
         return ColumnSet(new JsonArray
         {
             Column("auto", new JsonArray { Image(CoverSource(score, isSampleData), 40, score.Title + (isSampleData ? " 占位曲绘" : " 曲绘")) }, center: true),

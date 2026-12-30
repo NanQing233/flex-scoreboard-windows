@@ -26,6 +26,10 @@ public static class LocalBackendHost
     private static Process? _process;
     private static IntPtr _job = IntPtr.Zero;
     private static uint _jobPid;
+    private static string? _appliedServiceMode;
+    private static string? _appliedServiceAddress;
+    private static string? _redactedProxyAddress;
+    private static string? _previousRedactedProxyAddress;
 
     public static string DataDirectory
     {
@@ -57,9 +61,15 @@ public static class LocalBackendHost
         await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_process is { HasExited: false } current)
+            if (_process is { HasExited: false })
             {
-                if (await IsHealthyAsync(cancellationToken).ConfigureAwait(false)) return;
+                // 只重启本应用启动的进程。用户另开、且健康检查对不上本应用的进程，仍走下面的原有判断。
+                if (await IsHealthyAsync(cancellationToken).ConfigureAwait(false)
+                    && ProxySettings.Current.Application.Matches(_appliedServiceMode, _appliedServiceAddress))
+                {
+                    return;
+                }
+
                 StopOwnedProcess();
             }
 
@@ -158,6 +168,9 @@ public static class LocalBackendHost
         // standard C:\secrets\lxns-oauth.json default. Do not pass a legacy developer key.
         psi.Environment.Remove("LXNS_API_KEY_FILE");
         psi.Environment.Remove("LXNS_OAUTH_TOKEN_FILE_OVERRIDE");
+        var serviceProxy = ProxySettings.Current.Application;
+        RememberProxyForLogRedaction(serviceProxy.Address);
+        serviceProxy.ApplyTo(psi);
 
         var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         process.OutputDataReceived += (_, e) => AppendLog(e.Data);
@@ -166,6 +179,8 @@ public static class LocalBackendHost
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         _process = process;
+        _appliedServiceMode = serviceProxy.Mode;
+        _appliedServiceAddress = serviceProxy.Address;
         AttachToKillOnCloseJob(process);
     }
 
@@ -254,6 +269,8 @@ public static class LocalBackendHost
 
     private static void StopOwnedProcess()
     {
+        _appliedServiceMode = null;
+        _appliedServiceAddress = null;
         var process = Interlocked.Exchange(ref _process, null);
         if (process is not null)
         {
@@ -321,9 +338,28 @@ public static class LocalBackendHost
         }
     }
 
+    private static void RememberProxyForLogRedaction(string? address)
+    {
+        if (string.IsNullOrEmpty(address)) return;
+        if (string.Equals(address, _redactedProxyAddress, StringComparison.Ordinal)
+            || string.Equals(address, _previousRedactedProxyAddress, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _previousRedactedProxyAddress = _redactedProxyAddress;
+        _redactedProxyAddress = address;
+    }
+
+    private static bool ContainsProxyAddress(string line)
+        => Contains(_redactedProxyAddress, line) || Contains(_previousRedactedProxyAddress, line);
+
+    private static bool Contains(string? secret, string text)
+        => !string.IsNullOrEmpty(secret) && text.Contains(secret, StringComparison.OrdinalIgnoreCase);
+
     private static void AppendLog(string? line)
     {
-        if (string.IsNullOrWhiteSpace(line)) return;
+        if (string.IsNullOrWhiteSpace(line) || ContainsProxyAddress(line)) return;
         try
         {
             lock (LogGate)

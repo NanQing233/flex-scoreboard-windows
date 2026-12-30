@@ -1,4 +1,6 @@
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using Microsoft.UI.Xaml.Controls;
 
@@ -19,14 +21,16 @@ public sealed partial class Best35Page : Page
             }
         };
         Render(Board.SortMode);
+        NativeRuleRefresh.Attach(this, () => Render(Board.SortMode));
     }
 
     private void Render(string mode)
     {
         var store = App.Store;
         var scores = store.Best35;
-        var items = ScoreSort.Apply(scores, mode)
-            .Select((score, index) => new ScoreCardView(score, index + 1))
+        var rules = NativeScoreRules.Active("maimai");
+        var items = NativeScoreProjection.Sort(scores, mode, rules)
+            .Select((score, index) => new ScoreCardView(score, index + 1, rules: rules))
             .ToList();
         var average = scores.Count > 0 ? $"{scores.Average(s => s.Achievements):0.00}%" : "—";
         var apPlus = scores.Count(score => score.Fc == FcType.ApPlus);
@@ -35,7 +39,7 @@ public sealed partial class Best35Page : Page
             "Best 35",
             "旧版本谱面最佳成绩",
             $"B35 总分  {store.Best35Total}",
-            (store.Best35Total.ToString(), "旧版本 Rating 总分"),
+            (store.Best35Total.ToString(), rules.Count > 0 ? "原始旧版本 Rating 总分" : "旧版本 Rating 总分"),
             (average, scores.Count > 0 ? $"{scores.Count} 张谱面平均达成率" : "暂无谱面达成率"),
             ($"{apPlus} / {ap}", "AP+ / AP"),
             items,

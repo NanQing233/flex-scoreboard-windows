@@ -376,6 +376,41 @@ public class OAuthDataServiceTests
 
     // ---------- all scores ----------
 
+    [Theory]
+    [InlineData("maimai")]
+    [InlineData("chunithm")]
+    public async Task All_scores_preserve_original_fields_and_remove_credentials(string game)
+    {
+        using var h = Create((request, body) =>
+        {
+            if (request.RequestUri!.AbsolutePath == $"/api/v0/user/{game}/player/scores")
+                return RoutingHttpHandler.Ok("""
+                    {"success":true,"data":[
+                      {"id":2,"level":13,"achievements":99,"dx_rating":1,"score":900000,"rating":1,
+                       "future":{"values":[1,{"flag":true,"access_token":"hidden"}]},"api_key":"hidden"},
+                      {"id":1,"level":"14+","achievements":100,"dx_rating":300,"score":1000000,"rating":15,
+                       "future":{"values":[null,"kept"]},"nested":{"clientSecret":"hidden","other":42}}
+                    ]}
+                    """);
+            return SuccessData(request, body);
+        });
+
+        var response = await h.Data.GetScoresAsync(game, CancellationToken.None);
+        Assert.Equal(new[] { 1, 2 }, response.Scores.Select(score => score.SongId));
+        var first = response.Scores[0].Lxns!.Value;
+        var second = response.Scores[1].Lxns!.Value;
+        Assert.Equal("14+", first.GetProperty("level").GetString());
+        Assert.Equal(13, second.GetProperty("level").GetInt32());
+        Assert.Equal("kept", first.GetProperty("future").GetProperty("values")[1].GetString());
+        Assert.Equal(42, first.GetProperty("nested").GetProperty("other").GetInt32());
+        Assert.False(first.GetProperty("nested").TryGetProperty("clientSecret", out _));
+        Assert.False(second.TryGetProperty("api_key", out _));
+        Assert.False(second.GetProperty("future").GetProperty("values")[1].TryGetProperty("access_token", out _));
+        var serialized = JsonSerializer.Serialize(response);
+        Assert.DoesNotContain("hidden", serialized);
+        Assert.DoesNotContain("access-1", serialized);
+    }
+
     [Fact]
     public async Task Scores_endpoint_maimai_normalizes_scores_and_builds_summary()
     {

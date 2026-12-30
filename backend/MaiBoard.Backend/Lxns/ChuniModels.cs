@@ -66,6 +66,9 @@ public sealed class LxnsChuniPlayer
 
 public sealed class LxnsChuniScore
 {
+    [JsonIgnore]
+    public JsonElement? RawScore { get; set; }
+
     public int Id { get; set; }
 
     [JsonPropertyName("song_name")]

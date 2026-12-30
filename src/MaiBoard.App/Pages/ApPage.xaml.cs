@@ -1,4 +1,6 @@
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using Microsoft.UI.Xaml.Controls;
 
@@ -19,14 +21,16 @@ public sealed partial class ApPage : Page
             }
         };
         Render(Board.SortMode);
+        NativeRuleRefresh.Attach(this, () => Render(Board.SortMode));
     }
 
     private void Render(string mode)
     {
         var store = App.Store;
         var scores = store.AllPerfectScores;
-        var items = ScoreSort.Apply(scores, mode)
-            .Select((score, index) => new ScoreCardView(score, index + 1))
+        var rules = NativeScoreRules.Active("maimai");
+        var items = NativeScoreProjection.Sort(scores, mode, rules)
+            .Select((score, index) => new ScoreCardView(score, index + 1, rules: rules))
             .ToList();
         var apCount = scores.Count(score => score.Fc == FcType.Ap);
         var apPlusCount = scores.Count(score => score.Fc == FcType.ApPlus);

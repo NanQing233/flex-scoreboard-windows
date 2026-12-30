@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace MaiBoard.Pages;
 
@@ -766,24 +765,12 @@ public sealed partial class CollectionsPage : Page
 
         // Use the raw id string from the response: https://assets2.lxns.net/{game}/{kind}/{id}.png
         var url = $"https://assets2.lxns.net/{game}/{segment}/{Uri.EscapeDataString(rawId)}.png";
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
-
-        Image image;
-        try
+        var image = new Image
         {
-            var bitmap = new BitmapImage(uri) { DecodePixelWidth = decodeWidth };
-            image = new Image
-            {
-                Width = width,
-                Height = height,
-                Stretch = Stretch.Uniform,
-                Source = bitmap,
-            };
-        }
-        catch
-        {
-            return null;
-        }
+            Width = width,
+            Height = height,
+            Stretch = Stretch.Uniform,
+        };
 
         var container = new Border
         {
@@ -797,12 +784,11 @@ public sealed partial class CollectionsPage : Page
         };
 
         // Broken or missing art collapses completely: no broken-image placeholder, no reserved gap.
-        image.ImageFailed += (_, _) =>
+        image.Source = RemoteImages.Load(url, decodeWidth, onFailure: () =>
         {
             image.Visibility = Visibility.Collapsed;
-            image.Source = null;
             container.Visibility = Visibility.Collapsed;
-        };
+        });
 
         return container;
     }

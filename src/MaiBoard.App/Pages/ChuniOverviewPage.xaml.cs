@@ -1,6 +1,8 @@
 using System.Globalization;
 using MaiBoard.Controls;
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using MaiBoard.Services;
 using Microsoft.UI.Text;
@@ -8,7 +10,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.UI.Text;
 
 namespace MaiBoard.Pages;
@@ -27,7 +28,7 @@ public sealed partial class ChuniOverviewPage : Page
             AddCardButton.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
             CustomizeHint.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         };
-        Board.Configure(new[]
+        var specs = new List<OverviewCardSpec>
         {
             new OverviewCardSpec("profile", "中二玩家名片", OverviewCardSize.Large, BuildProfileCard),
             new OverviewCardSpec("ajfc", "成绩统计", OverviewCardSize.Medium, BuildAjfcCard),
@@ -41,7 +42,38 @@ public sealed partial class ChuniOverviewPage : Page
             new OverviewCardSpec("trend", "Rating 趋势", OverviewCardSize.Medium, BuildTrendCard, DefaultVisible: false),
             new OverviewCardSpec("heatmap", "上传热力", OverviewCardSize.Medium, BuildHeatmapCard, DefaultVisible: false),
             new OverviewCardSpec("song", "单曲聚焦", OverviewCardSize.Medium, BuildSongCard, DefaultVisible: false),
-        }, "chunithm");
+        };
+        foreach (var (plugin, card) in PluginManager.Installed.SelectMany(p =>
+                     p.Manifest.Contributions.OverviewCards
+                         .Where(c => string.Equals(c.Game, "chunithm", StringComparison.OrdinalIgnoreCase))
+                         .Select(c => (Plugin: p, Card: c))))
+        {
+            var pluginId = plugin.Id;
+            var cardCopy = card;
+            specs.Add(new OverviewCardSpec(
+                $"plugin:{plugin.Id}:{card.Id}",
+                card.Title,
+                ParseCardSize(card.DefaultSize),
+                () => new PluginWebCard(pluginId, cardCopy),
+                card.DefaultVisible,
+                () => BuildPluginPreview(card.Title)));
+        }
+        Board.Configure(specs, "chunithm");
+    }
+
+    private static OverviewCardSize ParseCardSize(string? value) => value?.ToLowerInvariant() switch
+    {
+        "small" => OverviewCardSize.Small,
+        "large" => OverviewCardSize.Large,
+        _ => OverviewCardSize.Medium,
+    };
+
+    private static UIElement BuildPluginPreview(string title)
+    {
+        var stack = new StackPanel { Spacing = 6 };
+        stack.Children.Add(PageUi.Text(title, "AppSectionTitleStyle", 16, Microsoft.UI.Text.FontWeights.SemiBold));
+        stack.Children.Add(PageUi.Text("插件概览卡片", "AppCaptionTextStyle"));
+        return stack;
     }
 
     private void OnCustomizeClick(object sender, RoutedEventArgs e) => Board.ToggleEditMode();
@@ -61,21 +93,32 @@ public sealed partial class ChuniOverviewPage : Page
         identity.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         identity.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var avatarGrid = new Grid();
-        avatarGrid.Children.Add(new TextBlock
+        void ShowFallbackAvatar()
         {
-            Text = "\U0001F427",
-            FontFamily = new FontFamily("Segoe UI Emoji"),
-            FontSize = 60,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+            if (avatarGrid.Children.Any(child => child is TextBlock)) return;
+            avatarGrid.Children.Add(new TextBlock
+            {
+                Text = "\U0001F427",
+                FontFamily = new FontFamily("Segoe UI Emoji"),
+                FontSize = 60,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
         var avatarUrl = profile?.AvatarUrl;
-        if (!string.IsNullOrWhiteSpace(avatarUrl) && Uri.TryCreate(avatarUrl.Trim(), UriKind.Absolute, out var uri))
+        if (!string.IsNullOrWhiteSpace(avatarUrl))
         {
             var image = new Image { Width = 116, Height = 116, Stretch = Stretch.UniformToFill };
-            image.ImageFailed += (_, _) => image.Visibility = Visibility.Collapsed;
-            image.Source = new BitmapImage(uri) { DecodePixelWidth = 232 };
+            image.Source = RemoteImages.Load(avatarUrl, 232, onFailure: () =>
+            {
+                image.Visibility = Visibility.Collapsed;
+                ShowFallbackAvatar();
+            });
             avatarGrid.Children.Add(image);
+        }
+        else
+        {
+            ShowFallbackAvatar();
         }
 
         var avatar = new Border
@@ -83,7 +126,6 @@ public sealed partial class ChuniOverviewPage : Page
             Width = 116,
             Height = 116,
             CornerRadius = new CornerRadius(29),
-            Background = PageUi.ThemeBrush("AppAccentSoftBrush", "#2EFF8A4C"),
             Child = avatarGrid,
         };
         identity.Children.Add(avatar);
@@ -298,14 +340,16 @@ public sealed partial class ChuniOverviewPage : Page
 
     private UIElement BuildScoreListCard(string title, string caption, IReadOnlyList<ChuniChartScore>? scores, string value, string valueNote)
     {
+        var rules = NativeScoreRules.Active("chunithm");
         var listData = scores ?? Array.Empty<ChuniChartScore>();
+        var ordered = NativeScoreProjection.Sort(listData, "rating", rules);
         var root = new Grid { RowSpacing = 2 };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(CardHeader(title, caption, value, PageUi.Primary, valueNote));
         var list = new StackPanel();
-        if (listData.Count == 0) list.Children.Add(Text("暂无成绩。", 12, FontWeights.Normal, PageUi.Secondary));
-        for (var i = 0; i < listData.Count; i++) list.Children.Add(BuildChuniRow(i + 1, listData[i]));
+        if (ordered.Count == 0) list.Children.Add(Text("暂无成绩。", 12, FontWeights.Normal, PageUi.Secondary));
+        for (var i = 0; i < ordered.Count; i++) list.Children.Add(BuildChuniRow(i + 1, ordered[i], rules));
         var scroll = Scroll(list);
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
@@ -325,7 +369,8 @@ public sealed partial class ChuniOverviewPage : Page
 
     private UIElement BuildAllScoresCard()
     {
-        var scores = GetAvailableScores().OrderByDescending(score => score.Rating).ToList();
+        var rules = NativeScoreRules.Active("chunithm");
+        var scores = NativeScoreProjection.Sort(GetAvailableScores(), "rating", rules).ToList();
         var state = App.ChuniState;
         return BuildScoreListCard("已收录成绩", "Best 30 / New 20 / Selection", scores.Take(5).ToList(), scores.Count);
     }
@@ -333,26 +378,24 @@ public sealed partial class ChuniOverviewPage : Page
     private UIElement BuildAjCard()
     {
         var state = App.ChuniState;
-        var scores = (state.Best30 ?? Array.Empty<ChuniChartScore>())
+        var rules = NativeScoreRules.Active("chunithm");
+        var scores = NativeScoreProjection.Sort((state.Best30 ?? Array.Empty<ChuniChartScore>())
             .Concat(state.New20 ?? Array.Empty<ChuniChartScore>())
             .Where(score => score.IsAllJustice || score.IsAllJusticeCritical)
             .GroupBy(score => (score.SongId, score.DifficultyIndex))
-            .Select(group => group.First())
-            .OrderByDescending(score => score.Rating)
-            .ToList();
+            .Select(group => group.First()), "rating", rules).ToList();
         return BuildScoreListCard("ALL JUSTICE", "AJ / AJC 谱面", scores.Take(5).ToList(), scores.Count);
     }
 
     private UIElement BuildFcCard()
     {
         var state = App.ChuniState;
-        var scores = (state.Best30 ?? Array.Empty<ChuniChartScore>())
+        var rules = NativeScoreRules.Active("chunithm");
+        var scores = NativeScoreProjection.Sort((state.Best30 ?? Array.Empty<ChuniChartScore>())
             .Concat(state.New20 ?? Array.Empty<ChuniChartScore>())
             .Where(score => ChuniUi.FullComboLabel(score.FullCombo) == "FC")
             .GroupBy(score => (score.SongId, score.DifficultyIndex))
-            .Select(group => group.First())
-            .OrderByDescending(score => score.Rating)
-            .ToList();
+            .Select(group => group.First()), "rating", rules).ToList();
         return BuildScoreListCard("FULL COMBO", "FC 谱面", scores.Take(5).ToList(), scores.Count);
     }
 
@@ -436,12 +479,19 @@ public sealed partial class ChuniOverviewPage : Page
         var stats = new Grid { ColumnSpacing = 8 };
         stats.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         stats.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        stats.Children.Add(MiniStat(ChuniUi.ScoreText(chart), "分数", PageUi.Primary, 18));
+        var rules = NativeScoreRules.Active("chunithm");
+        var style = NativeScoreStyle.Resolve(rules, chart.MetricsAvailable, chart.MetricsAvailable);
+        stats.Children.Add(MiniStat(
+            ChuniUi.ScoreText(chart), "分数",
+            style.AchievementColor is string achievementColor ? Palette.Brush(achievementColor) : PageUi.Primary, 18));
+        var displayRating = NativeScoreProjection.Rating(chart, rules);
         var rating = MiniStat(
-            chart.MetricsAvailable ? ChuniUi.RatingText(chart) : "—",
-            "Rating",
-            chart.MetricsAvailable ? GameColors.ChuniRatingBrush(chart.Rating) : PageUi.Tertiary,
-            18);
+            chart.MetricsAvailable ? displayRating.ToString("0.00", CultureInfo.InvariantCulture) : "—",
+            rules.Count > 0 ? "Rating（插件计算）" : "Rating",
+            style.RatingColor is string ratingColor ? Palette.Brush(ratingColor)
+                : chart.MetricsAvailable ? GameColors.ChuniRatingBrush(displayRating) : PageUi.Tertiary,
+            18,
+            style.RatingBackground is string ratingBackground ? Palette.Brush(ratingBackground) : null);
         Grid.SetColumn(rating, 1);
         stats.Children.Add(rating);
         body.Children.Add(stats);
@@ -498,22 +548,25 @@ public sealed partial class ChuniOverviewPage : Page
     private UIElement BuildSelectionCard()
     {
         var state = App.ChuniState;
-        var rows = state.Selections ?? Array.Empty<ChuniChartScore>();
+        var rules = NativeScoreRules.Active("chunithm");
+        var rows = NativeScoreProjection.Sort(state.Selections ?? Array.Empty<ChuniChartScore>(), "rating", rules);
         var root = new Grid { RowSpacing = 2 };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(CardHeader("SELECTION 10", "候选评分对象"));
         var list = new StackPanel();
         if (rows.Count == 0) list.Children.Add(Text("暂无候选谱面。", 12, FontWeights.Normal, PageUi.Secondary));
-        for (var i = 0; i < rows.Count; i++) list.Children.Add(BuildChuniRow(i + 1, rows[i]));
+        for (var i = 0; i < rows.Count; i++) list.Children.Add(BuildChuniRow(i + 1, rows[i], rules));
         var scroll = Scroll(list);
         Grid.SetRow(scroll, 1);
         root.Children.Add(scroll);
         return root;
     }
 
-    private static UIElement BuildChuniRow(int rank, ChuniChartScore score)
+    private static UIElement BuildChuniRow(int rank, ChuniChartScore score, IReadOnlyList<NativeScoreRule>? rules = null)
     {
+        rules ??= Array.Empty<NativeScoreRule>();
+        var style = NativeScoreStyle.Resolve(rules, score.MetricsAvailable, score.MetricsAvailable);
         var grid = new Grid { ColumnSpacing = 10, Margin = new Thickness(0, 4, 0, 4) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -531,13 +584,34 @@ public sealed partial class ChuniOverviewPage : Page
         grid.Children.Add(middle);
         var right = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
         var scoreText = Text(ChuniUi.ScoreText(score), 13, FontWeights.Bold,
-            score.MetricsAvailable ? GameColors.ChuniRankBrush(score.Score) : PageUi.Tertiary);
+            style.AchievementColor is string achievementColor ? Palette.Brush(achievementColor)
+                : score.MetricsAvailable ? GameColors.ChuniRankBrush(score.Score) : PageUi.Tertiary);
         scoreText.HorizontalAlignment = HorizontalAlignment.Right;
         right.Children.Add(scoreText);
-        var rating = Text(score.MetricsAvailable ? $"Rating {ChuniUi.RatingText(score)}" : "—", 10, FontWeights.SemiBold,
-            score.MetricsAvailable ? GameColors.ChuniRatingBrush(score.Rating) : PageUi.Tertiary);
+        var displayRating = NativeScoreProjection.Rating(score, rules);
+        var rating = Text(
+            score.MetricsAvailable
+                ? rules.Count > 0 ? $"插件 {displayRating:0.00}" : $"Rating {ChuniUi.RatingText(score)}"
+                : "—",
+            10, FontWeights.SemiBold,
+            style.RatingColor is string ratingColor ? Palette.Brush(ratingColor)
+                : score.MetricsAvailable ? GameColors.ChuniRatingBrush(displayRating) : PageUi.Tertiary);
         rating.HorizontalAlignment = HorizontalAlignment.Right;
-        right.Children.Add(rating);
+        if (style.RatingBackground is string ratingBackground)
+        {
+            right.Children.Add(new Border
+            {
+                Background = Palette.Brush(ratingBackground),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(4, 2, 4, 2),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                Child = rating,
+            });
+        }
+        else
+        {
+            right.Children.Add(rating);
+        }
         Grid.SetColumn(right, 2);
         grid.Children.Add(right);
         return grid;
@@ -593,14 +667,14 @@ public sealed partial class ChuniOverviewPage : Page
         return grid;
     }
 
-    private static Border MiniStat(string value, string label, Brush valueBrush, double valueSize = 22)
+    private static Border MiniStat(string value, string label, Brush valueBrush, double valueSize = 22, Brush? background = null)
     {
         var panel = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(Text(value, valueSize, FontWeights.Bold, valueBrush));
         panel.Children.Add(Text(label, 10, FontWeights.Normal, PageUi.Secondary));
         return new Border
         {
-            Background = PageUi.Subtle,
+            Background = background ?? PageUi.Subtle,
             CornerRadius = new CornerRadius(10),
             Padding = new Thickness(9, 7, 9, 7),
             Child = panel,

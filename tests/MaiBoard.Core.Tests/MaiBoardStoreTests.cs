@@ -166,13 +166,17 @@ public class MaiBoardStoreTests
         Assert.Equal(fixedTime, state.UpdatedAt);
         Assert.Equal("离线旅人", state.PlayerName);
         Assert.Equal(store.TotalRating, state.Rating);
-        Assert.Equal(8, state.Best15.Count);
-        Assert.Equal(8, state.Best35!.Count);
+        // Complete lists are kept for plugin projection and widget pagination; the cards take
+        // only the rows their page can show.
+        Assert.Equal(store.Best15.Count, state.Best15.Count);
+        Assert.Equal(store.Best35.Count, state.Best35!.Count);
+        Assert.True(state.Best15.Count > 8);
+        Assert.True(state.Best35!.Count > 8);
         Assert.Equal(store.Best35Total, state.Best35Total);
         Assert.Equal(store.AllPerfectScores.Count, state.ApCount);
         Assert.Equal(store.FullComboScores.Count, state.FcCount);
         Assert.Equal(store.Recents.Count, state.RecentsTotal);
-        Assert.True(state.RecentsTotal > state.Recents!.Count);
+        Assert.Equal(store.Recents.Count, state.Recents!.Count);
         Assert.Equal(state.ApCount, state.ApPlusCount + state.ApExactCount);
         Assert.NotNull(state.Profile);
         Assert.Equal("真皆传", state.Profile!.CourseRankName);

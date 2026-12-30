@@ -255,9 +255,9 @@
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
                                 <TextBlock Text="{Binding PlayedAtText}" Visibility="{Binding PlayedAtVisibility}"
                                            FontSize="11" Foreground="{ThemeResource AppTextTertiaryBrush}" VerticalAlignment="Center" />
-                                <Border Background="{ThemeResource AppAccentSoftBrush}" CornerRadius="6" Padding="6,2">
-                                    <TextBlock Text="{Binding DxRatingText}" FontSize="12" FontWeight="Bold"
-                                               Foreground="{ThemeResource AppAccentTextBrush}" />
+                                 <Border Background="{Binding RatingBackground}" CornerRadius="6" Padding="6,2">
+                                     <TextBlock Text="{Binding DxRatingText}" FontSize="12" FontWeight="Bold"
+                                                Foreground="{Binding RatingForeground}" />
                                 </Border>
                             </StackPanel>
                         </StackPanel>

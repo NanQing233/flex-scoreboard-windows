@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace MaiBoard.Backend.OAuth;
@@ -27,6 +28,9 @@ public sealed class OAuthTokenResponse
 /// <summary>Persisted (encrypted) login state. Never serialize this directly to an API response or log.</summary>
 public sealed class OAuthTokenState
 {
+    // Keep unidentified grants distinct, including old profile-less sessions.
+    public string AccountId { get; set; } = Guid.NewGuid().ToString("N");
+
     public string AccessToken { get; set; } = string.Empty;
 
     public string RefreshToken { get; set; } = string.Empty;
@@ -57,9 +61,19 @@ public sealed record OAuthStatusResponse(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OAuthUserInfo? User = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Scope = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ExpiresAt = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Error = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Error = null)
+{
+    public string? ActiveAccountId { get; init; }
+    public IReadOnlyList<OAuthAccount> Accounts { get; init; } = [];
+    public string SessionRevision { get; init; } = string.Empty;
+    public string? LastAuthorizedAccountId { get; init; }
+}
 
-public sealed record OAuthStartResponse(string AuthorizeUrl, string State, string RedirectUri);
+public sealed record OAuthAccount(string Id, string Name, bool Active);
+public sealed record OAuthAccountsResponse(string? ActiveAccountId, IReadOnlyList<OAuthAccount> Accounts);
+public sealed record OAuthSwitchRequest(string? AccountId);
+
+public sealed record OAuthStartResponse(string AuthorizeUrl, string State, string RedirectUri, string SessionRevision);
 
 public sealed record OAuthRefreshResponse(
     bool Ok,
@@ -81,6 +95,7 @@ public sealed record OAuthCallbackResult(bool Success, string Html);
 
 public sealed class OAuthNormalizedScore
 {
+    public JsonElement? Lxns { get; set; }
     public int SongId { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Artist { get; set; } = string.Empty;

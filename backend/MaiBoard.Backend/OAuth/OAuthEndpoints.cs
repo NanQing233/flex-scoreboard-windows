@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http.Features;
 using MaiBoard.Backend.Services;
 
 namespace MaiBoard.Backend.OAuth;
@@ -14,6 +17,8 @@ public static class OAuthEndpoints
     public static void MapOAuthEndpoints(this WebApplication app)
     {
         app.MapGet("/api/oauth/status", (OAuthSessionService session) => Json(session.GetStatus()));
+
+        app.MapGet("/api/oauth/accounts", (OAuthSessionService session) => Json(session.GetAccounts()));
 
         app.MapPost("/api/oauth/start", (OAuthSessionService session, ILogger<OAuthEndpointLog> log)
             => RunAsync(() => Task.FromResult(session.Start()), log, "OAuth start"));
@@ -53,6 +58,37 @@ public static class OAuthEndpoints
             }
 
             return await RunAsync(() => session.ExchangeManuallyAsync(request.Code, context.RequestAborted), log, "OAuth exchange").ConfigureAwait(false);
+        });
+
+        app.MapPost("/api/oauth/switch", async (HttpContext context, OAuthSessionService session, ILogger<OAuthEndpointLog> log) =>
+        {
+            OAuthSwitchRequest? request;
+            try
+            {
+                request = await JsonSerializer
+                    .DeserializeAsync<OAuthSwitchRequest>(context.Request.Body, BackendJson.Options, context.RequestAborted)
+                    .ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                return Error(OAuthErrors.InvalidRequest("请求体不是有效的 JSON，需要 { \"accountId\": \"...\" }"));
+            }
+            catch (BadHttpRequestException)
+            {
+                return Error(OAuthErrors.InvalidRequest("请求体格式不正确，需要 { \"accountId\": \"...\" }"));
+            }
+
+            if (request is null)
+            {
+                return Error(OAuthErrors.InvalidRequest("请求体不能为空，需要 { \"accountId\": \"...\" }"));
+            }
+
+            if (string.IsNullOrWhiteSpace(request.AccountId))
+            {
+                return Error(OAuthErrors.InvalidRequest("accountId 不能为空"));
+            }
+
+            return await RunAsync(() => Task.FromResult(session.SwitchAccount(request.AccountId)), log, "OAuth switch").ConfigureAwait(false);
         });
 
         app.MapPost("/api/oauth/logout", async (OAuthSessionService session, ILogger<OAuthEndpointLog> log) =>
@@ -174,4 +210,74 @@ public static class OAuthEndpoints
 
     private static IResult Error(ApiError error)
         => Results.Json(new ErrorResponse(error.Code, error.Message), BackendJson.Options, statusCode: error.StatusCode);
+}
+
+/// <summary>
+/// Loopback host for the mapped OAuth routes. The test project does not reference the ASP.NET
+/// shared framework, so the server stays in this assembly and callers only see <see cref="HttpClient"/>.
+/// </summary>
+public sealed class OAuthRouteHost : IAsyncDisposable
+{
+    private readonly WebApplication _app;
+
+    private OAuthRouteHost(WebApplication app, HttpClient client)
+    {
+        _app = app;
+        Client = client;
+    }
+
+    public HttpClient Client { get; }
+
+    public static async Task<OAuthRouteHost> StartAsync(
+        OAuthSessionService session,
+        OAuthDataService data,
+        CancellationToken cancellationToken = default)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = Array.Empty<string>(),
+            ApplicationName = typeof(OAuthRouteHost).Assembly.GetName().Name,
+            ContentRootPath = AppContext.BaseDirectory,
+            EnvironmentName = Environments.Production,
+        });
+        builder.WebHost.PreferHostingUrls(false);
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        builder.Services.AddSingleton(session);
+        builder.Services.AddSingleton(data);
+        var app = builder.Build();
+        try
+        {
+            app.MapOAuthEndpoints();
+            await app.StartAsync(cancellationToken).ConfigureAwait(false);
+            var address = BoundAddress(app);
+            var client = new HttpClient { BaseAddress = new Uri(address) };
+            return new OAuthRouteHost(app, client);
+        }
+        catch
+        {
+            await app.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Client.Dispose();
+        await _app.StopAsync().ConfigureAwait(false);
+        await _app.DisposeAsync().ConfigureAwait(false);
+    }
+
+    private static string BoundAddress(WebApplication app)
+    {
+        var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses
+            ?? (ICollection<string>)app.Urls;
+        var address = addresses.FirstOrDefault(item => !item.EndsWith(":0", StringComparison.Ordinal));
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            throw new InvalidOperationException("OAuth route host did not bind a concrete address: " + string.Join(", ", addresses));
+        }
+
+        return address;
+    }
 }

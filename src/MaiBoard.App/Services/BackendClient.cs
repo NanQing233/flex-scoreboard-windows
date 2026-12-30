@@ -6,13 +6,20 @@ namespace MaiBoard.Services;
 
 public sealed class BackendException : Exception
 {
-    public BackendException(string message, int? statusCode = null, Exception? inner = null)
+    public BackendException(string message, int? statusCode = null, Exception? inner = null, string? errorCode = null)
         : base(message, inner)
     {
         StatusCode = statusCode;
+        ErrorCode = errorCode;
     }
 
     public int? StatusCode { get; }
+
+    public string? ErrorCode { get; }
+
+    /// <summary>HTTP 409 <c>account_changed</c>: the body is not data for the account still on screen.</summary>
+    public bool IsAccountChanged =>
+        StatusCode == 409 && string.Equals(ErrorCode, "account_changed", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -51,8 +58,7 @@ public sealed class BackendClient
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                var message = await ReadErrorMessageAsync(response, cancellationToken);
-                throw new BackendException(message, (int)response.StatusCode);
+                throw await CreateErrorAsync(response, cancellationToken);
             }
 
             var snapshot = await response.Content.ReadFromJsonAsync<PlayerSnapshot>(JsonOptions, cancellationToken);
@@ -94,8 +100,7 @@ public sealed class BackendClient
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                var message = await ReadErrorMessageAsync(response, cancellationToken);
-                throw new BackendException(message, (int)response.StatusCode);
+                throw await CreateErrorAsync(response, cancellationToken);
             }
 
             var snapshot = await response.Content.ReadFromJsonAsync<ChuniSnapshot>(JsonOptions, cancellationToken);
@@ -142,6 +147,12 @@ public sealed class BackendClient
 
     public Task<JsonElement> LogoutOAuthAsync(CancellationToken cancellationToken = default) =>
         PostJsonAsync("api/oauth/logout", null, cancellationToken);
+
+    public Task<JsonElement> GetOAuthAccountsAsync(CancellationToken cancellationToken = default) =>
+        GetJsonAsync("api/oauth/accounts", cancellationToken);
+
+    public Task<JsonElement> SwitchOAuthAccountAsync(string accountId, CancellationToken cancellationToken = default) =>
+        PostJsonAsync("api/oauth/switch", new { accountId }, cancellationToken);
 
     public Task<PlayerSnapshot> GetOAuthMaimaiSnapshotAsync(CancellationToken cancellationToken = default) =>
         GetSnapshotFromAsync<PlayerSnapshot>("api/oauth/maimai/snapshot", "舞萌 DX", cancellationToken);
@@ -206,7 +217,7 @@ public sealed class BackendClient
             using var response = await _http.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                throw new BackendException(await ReadErrorMessageAsync(response, cancellationToken), (int)response.StatusCode);
+                throw await CreateErrorAsync(response, cancellationToken);
             }
 
             var snapshot = await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken);
@@ -240,7 +251,7 @@ public sealed class BackendClient
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts?.Token ?? cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                throw new BackendException(await ReadErrorMessageAsync(response, cancellationToken), (int)response.StatusCode);
+                throw await CreateErrorAsync(response, cancellationToken);
             }
 
             using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
@@ -277,7 +288,7 @@ public sealed class BackendClient
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                throw new BackendException(await ReadErrorMessageAsync(response, cancellationToken), (int)response.StatusCode);
+                throw await CreateErrorAsync(response, cancellationToken);
             }
 
             using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
@@ -301,26 +312,46 @@ public sealed class BackendClient
         }
     }
 
-    private static async Task<string> ReadErrorMessageAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<BackendException> CreateErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
+        string? code = null;
+        string? message = null;
         try
         {
             using var document = await JsonDocument.ParseAsync(
                 await response.Content.ReadAsStreamAsync(cancellationToken),
                 cancellationToken: cancellationToken);
-            if (document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("message", out var message)
-                && message.ValueKind == JsonValueKind.String
-                && !string.IsNullOrWhiteSpace(message.GetString()))
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
             {
-                return message.GetString()!;
+                code = ReadString(document.RootElement, "error") ?? ReadString(document.RootElement, "code");
+                message = ReadString(document.RootElement, "message");
             }
         }
         catch (JsonException)
         {
         }
 
-        return $"本地后端请求失败（HTTP {(int)response.StatusCode}）。";
+        // A 409 account_changed body is an error, never a snapshot or score list.
+        return new BackendException(
+            string.IsNullOrWhiteSpace(message) ? $"本地后端请求失败（HTTP {(int)response.StatusCode}）。" : message,
+            (int)response.StatusCode,
+            errorCode: code);
+    }
+
+    private static string? ReadString(JsonElement element, string name)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            if (!string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)) continue;
+            return property.Value.ValueKind switch
+            {
+                JsonValueKind.String => property.Value.GetString(),
+                JsonValueKind.Number => property.Value.GetRawText(),
+                _ => null,
+            };
+        }
+
+        return null;
     }
 
     private sealed record SnapshotRequest(string Mode, string Value);

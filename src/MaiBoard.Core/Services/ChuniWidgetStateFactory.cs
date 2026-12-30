@@ -50,7 +50,11 @@ public static class ChuniWidgetStateFactory
             New20Total: snapshot.New20.Count,
             SelectionTotal: snapshot.Selections.Count,
             RecentsTotal: snapshot.Recents.Count,
-            ScoresTotal: snapshot.ScoresTotal);
+            ScoresTotal: snapshot.ScoresTotal,
+            // Official averages are captured from the unprojected official lists. The native
+            // score projection only rewrites display ratings in Best30/New20, never these fields.
+            Best30Average: ChuniRating.FrameAverage(snapshot.Best30, ChuniRating.BestFrame),
+            New20Average: ChuniRating.FrameAverage(snapshot.New20, ChuniRating.NewFrame));
     }
 
     public static ChuniWidgetState CreateSample()
@@ -138,7 +142,9 @@ public static class ChuniWidgetStateFactory
             New20Total: 20,
             SelectionTotal: 10,
             RecentsTotal: 50,
-            ScoresTotal: 24);
+            ScoresTotal: 24,
+            Best30Average: ChuniRating.FrameAverage(best30, ChuniRating.BestFrame),
+            New20Average: ChuniRating.FrameAverage(new20, ChuniRating.NewFrame));
     }
 
     private static ChuniChartScore SampleChart(int id, string title, int index, double rating, int score, string fullCombo)

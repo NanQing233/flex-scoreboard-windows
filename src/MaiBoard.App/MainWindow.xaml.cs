@@ -1,17 +1,17 @@
 using System.Runtime.InteropServices;
 using MaiBoard.Core.Models;
 using MaiBoard.Pages;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using MaiBoard.Services;
 using Microsoft.UI;
-using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
+using Windows.System;
 using Windows.UI;
 using Windows.UI.ViewManagement;
 
@@ -24,6 +24,8 @@ public sealed partial class MainWindow : Window
     private bool _startupPending;
     private DispatcherTimer? _syncTimer;
     private bool _syncBusy;
+    private bool _accountSwitching;
+    private int _accountMenuRequest;
     private DateTimeOffset _lastAutoSyncAt = DateTimeOffset.Now;
 
     private static readonly (string Tag, string Label, string Glyph)[] MaimaiItems =
@@ -37,8 +39,9 @@ public sealed partial class MainWindow : Window
         ("selection", "Selection 10", "\uE8A9"),
         ("trend", "Rating 趋势", "\uE9D9"),
         ("heatmap", "上传热力", "\uE9D2"),
-        ("song", "单曲聚焦", "\uE8B9"),
-        ("collections", "收藏品", "\uE734"),
+          ("song", "单曲聚焦", "\uE8B9"),
+          ("collections", "收藏品", "\uE734"),
+          ("plugins", "插件", "\uEA86"),
     };
 
     private static readonly (string Tag, string Label, string Glyph)[] ChunithmItems =
@@ -52,8 +55,9 @@ public sealed partial class MainWindow : Window
         ("selection", "Selection 10", "\uE8A9"),
         ("trend", "Rating 趋势", "\uE9D9"),
         ("heatmap", "上传热力", "\uE9D2"),
-        ("song", "单曲聚焦", "\uE8B9"),
-        ("collections", "收藏品", "\uE734"),
+          ("song", "单曲聚焦", "\uE8B9"),
+          ("collections", "收藏品", "\uE734"),
+          ("plugins", "插件", "\uEA86"),
     };
 
     private string _currentTag = string.Empty;
@@ -92,7 +96,6 @@ public sealed partial class MainWindow : Window
         {
         }
 
-        SystemBackdrop = new MicaBackdrop { Kind = MicaKind.BaseAlt };
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.Closing += OnAppWindowClosing;
@@ -116,9 +119,12 @@ public sealed partial class MainWindow : Window
         {
             _startupPending = true;
             StartupSplash.Visibility = Visibility.Visible;
+            TitleBrandPanel.Visibility = Visibility.Collapsed;
             Nav.Visibility = Visibility.Collapsed;
             return;
         }
+
+        TitleBrandPanel.Visibility = Visibility.Visible;
 
         BuildNavigationForCurrentGame();
         UpdateGameSwitchVisuals();
@@ -156,6 +162,7 @@ public sealed partial class MainWindow : Window
         if (!_startupPending) return;
         _startupPending = false;
         Nav.Visibility = Visibility.Visible;
+        TitleBrandPanel.Visibility = Visibility.Visible;
         BuildNavigationForCurrentGame();
         UpdateGameSwitchVisuals();
         UpdateProfileChrome();
@@ -288,13 +295,17 @@ public sealed partial class MainWindow : Window
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _syncTimer.Tick += async (_, _) =>
         {
-            if (_syncBusy || _exiting || App.IsInitializing || !App.IsAuthenticated) return;
+            if (_syncBusy || _exiting || App.IsInitializing || !App.IsAuthenticated || App.IsAccountChanging) return;
             var interval = TimeSpan.FromMinutes(ShellPreferences.SyncIntervalMinutes);
             if (DateTimeOffset.Now - _lastAutoSyncAt < interval) return;
             _syncBusy = true;
             try
             {
-                await App.LoadOAuthDataAsync();
+                var result = await App.LoadOAuthDataAsync();
+                if (result.AccountChanged || result.Superseded) return;
+            }
+            catch (OperationCanceledException)
+            {
             }
             catch (Exception ex)
             {
@@ -356,11 +367,7 @@ public sealed partial class MainWindow : Window
         catch
         {
         }
-        // Keep the root transparent in every theme so the Mica system backdrop stays visible
-        // after switching between light and dark (previously Light/Dark painted an opaque fill
-        // over Mica, making it look like the effect disappeared).
-        Root.Background = new SolidColorBrush(Colors.Transparent);
-        RefreshSystemBackdrop();
+        ThemeService.ApplyBackdrop(this, Root);
         UpdateGameSwitchVisuals();
         try
         {
@@ -392,6 +399,7 @@ public sealed partial class MainWindow : Window
     private static readonly (string Tag, string Label, string Glyph)[] LoggedOutItems =
     {
         ("account", "登录", "\uE77B"),
+        ("plugins", "插件", "\uEA86"),
         ("settings", "设置", "\uE713"),
     };
 
@@ -401,6 +409,7 @@ public sealed partial class MainWindow : Window
         try
         {
             Nav.MenuItems.Clear();
+            PluginManager.Refresh();
             var items = App.IsAuthenticated ? (IsChunithm ? ChunithmItems : MaimaiItems) : LoggedOutItems;
             foreach (var (tag, label, glyph) in items)
             {
@@ -410,6 +419,18 @@ public sealed partial class MainWindow : Window
                     Tag = tag,
                     Icon = new FontIcon { Glyph = glyph },
                 });
+            }
+            foreach (var plugin in PluginManager.Installed)
+            {
+                foreach (var page in plugin.Manifest.Contributions.Pages)
+                {
+                    Nav.MenuItems.Add(new NavigationViewItem
+                    {
+                        Content = page.Title,
+                        Tag = $"pluginpage:{plugin.Id}:{page.Id}",
+                        Icon = new FontIcon { Glyph = "\uEA86" },
+                    });
+                }
             }
         }
         finally
@@ -463,6 +484,34 @@ public sealed partial class MainWindow : Window
         Navigate(tag);
     }
 
+    public void OpenPluginPage(string pluginId, string pageId)
+    {
+        var tag = $"pluginpage:{pluginId}:{pageId}";
+        var item = FindNavigationItem(tag);
+        if (item is not null && !ReferenceEquals(Nav.SelectedItem, item))
+        {
+            _rebuildingNav = true;
+            Nav.SelectedItem = item;
+            _rebuildingNav = false;
+        }
+        Navigate(tag);
+    }
+
+    public void RefreshPluginNavigation()
+    {
+        if (_startupPending) return;
+        var current = _currentTag;
+        BuildNavigationForCurrentGame();
+        UpdateGameSwitchVisuals();
+        var item = FindNavigationItem(current);
+        if (item is not null)
+        {
+            _rebuildingNav = true;
+            Nav.SelectedItem = item;
+            _rebuildingNav = false;
+        }
+    }
+
     private void OpenAccount()
     {
         _rebuildingNav = true;
@@ -479,6 +528,106 @@ public sealed partial class MainWindow : Window
     }
 
     private void OnPlayerCardClick(object sender, RoutedEventArgs e) => OpenAccount();
+
+    private async void OnAccountMenuOpening(object sender, object e)
+    {
+        var request = ++_accountMenuRequest;
+        FillAccountMenu();
+        try
+        {
+            var payload = await App.Backend.GetOAuthAccountsAsync();
+            if (request != _accountMenuRequest) return;
+            App.RememberAccounts(payload);
+            FillAccountMenu();
+        }
+        catch (Exception ex)
+        {
+            App.LogError("AccountMenu", ex);
+            if (request != _accountMenuRequest) return;
+            if (App.Accounts.Count == 0) FillAccountMenu();
+        }
+    }
+
+    private void FillAccountMenu()
+    {
+        AccountMenu.Items.Clear();
+        var accounts = App.Accounts;
+        if (accounts.Count == 0)
+        {
+            var login = new MenuFlyoutItem { Text = "去登录" };
+            login.Click += (_, _) => OpenAccount();
+            AccountMenu.Items.Add(login);
+            return;
+        }
+
+        foreach (var account in accounts)
+        {
+            var current = account.Active || string.Equals(account.Id, App.ActiveAccountId, StringComparison.Ordinal);
+            var item = new MenuFlyoutItem
+            {
+                Text = current ? $"{account.Name}（当前）" : account.Name,
+                IsEnabled = !current,
+            };
+            if (!current)
+            {
+                var id = account.Id;
+                item.Click += async (_, _) => await OnAccountMenuSwitchAsync(id);
+            }
+
+            AccountMenu.Items.Add(item);
+        }
+
+        var pluginMenus = PluginManager.Menus("player").ToList();
+        if (pluginMenus.Count > 0)
+        {
+            AccountMenu.Items.Add(new MenuFlyoutSeparator());
+            foreach (var (plugin, menu) in pluginMenus)
+            {
+                var menuItem = new MenuFlyoutItem { Text = menu.Label };
+                var pluginId = plugin.Id;
+                var action = menu.Action;
+                menuItem.Click += (_, _) => ExecutePluginMenuAction(pluginId, action);
+                AccountMenu.Items.Add(menuItem);
+            }
+        }
+    }
+
+    private void ExecutePluginMenuAction(string pluginId, string action)
+    {
+        if (action.StartsWith("open-page:", StringComparison.OrdinalIgnoreCase))
+        {
+            var pageId = action[10..];
+            var page = PluginManager.Find(pluginId)?.Manifest.Contributions.Pages.FirstOrDefault(p =>
+                string.Equals(p.Id, pageId, StringComparison.OrdinalIgnoreCase));
+            if (page is not null) OpenPluginPage(pluginId, page.Id);
+        }
+        else if (action.StartsWith("open-url:", StringComparison.OrdinalIgnoreCase))
+        {
+            var url = action[9..];
+            if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+                _ = Launcher.LaunchUriAsync(uri);
+        }
+    }
+
+    private async Task OnAccountMenuSwitchAsync(string accountId)
+    {
+        if (_accountSwitching) return;
+        if (string.IsNullOrWhiteSpace(accountId)) return;
+        if (string.Equals(accountId, App.ActiveAccountId, StringComparison.Ordinal)) return;
+        _accountSwitching = true;
+        try
+        {
+            await App.SwitchAccountAsync(accountId);
+        }
+        catch (Exception ex)
+        {
+            App.LogError("SwitchAccount", ex);
+        }
+        finally
+        {
+            _accountSwitching = false;
+        }
+    }
 
     private void OnGameSwitchClick(object sender, RoutedEventArgs e)
     {
@@ -519,6 +668,15 @@ public sealed partial class MainWindow : Window
     {
         if (_startupPending) return;
         UpdateProfileChrome();
+    }
+
+    /// <summary>Previous scores were dropped. Stay signed in, but do not keep the old page on screen.</summary>
+    public void OnAccountDataCleared()
+    {
+        if (_startupPending) return;
+        UpdateProfileChrome();
+        if (_currentTag is "account" or "settings") return;
+        ReloadCurrentPage();
     }
 
     /// <summary>Rebuilds the shell after sign-in, sign-out, or startup auth detection.</summary>
@@ -601,21 +759,6 @@ public sealed partial class MainWindow : Window
         return brush;
     }
 
-    private void RefreshSystemBackdrop()
-    {
-        try
-        {
-            // Recreate the backdrop after a requested-theme change so its light/dark tint
-            // follows the newly selected theme instead of keeping the previous look.
-            SystemBackdrop = null;
-            SystemBackdrop = new MicaBackdrop { Kind = MicaKind.BaseAlt };
-        }
-        catch
-        {
-            // Keep the previous backdrop if the compositor cannot be updated right now.
-        }
-    }
-
     private void UpdateProfileChrome()
     {
         if (!App.IsAuthenticated)
@@ -624,7 +767,7 @@ public sealed partial class MainWindow : Window
             PaneRating.Text = "——";
             PaneRatingPanel.Visibility = Visibility.Collapsed;
             PaneRating.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x8A, 0x94, 0xA6));
-            PaneAvatar.Source = new BitmapImage(new Uri("ms-appx:///Assets/AppMark.png")) { DecodePixelWidth = 96 };
+            PaneAvatar.Source = RemoteImages.Load("ms-appx:///Assets/AppMark.png", 96);
             Title = AppBrand.Name;
             UpdatePlayerCardVisuals();
             return;
@@ -636,8 +779,10 @@ public sealed partial class MainWindow : Window
             PaneRating.Text = "——";
             PaneRatingPanel.Visibility = Visibility.Collapsed;
             PaneRating.Foreground = new SolidColorBrush(Color.FromArgb(0xFF, 0x8A, 0x94, 0xA6));
-            var fallbackAvatar = IsChunithm ? "ms-appx:///ProviderAssets/Widgets/Game_Chunithm.png" : "ms-appx:///Assets/AppMark.png";
-            PaneAvatar.Source = new BitmapImage(new Uri(fallbackAvatar)) { DecodePixelWidth = 96 };
+            var fallbackAvatar = IsChunithm
+                ? "ms-appx:///ProviderAssets/Widgets/Game_Chunithm.png"
+                : "ms-appx:///Assets/AppMark.png";
+            PaneAvatar.Source = RemoteImages.Load(fallbackAvatar, 96);
             Title = AppBrand.Name;
             UpdatePlayerCardVisuals();
             return;
@@ -651,8 +796,10 @@ public sealed partial class MainWindow : Window
             PaneName.Text = profile?.Name ?? state.PlayerName;
             PaneRating.Text = state.Rating.ToString("0.00");
             PaneRating.Foreground = GameColors.ChuniRatingBrush(state.Rating);
-            var avatarUri = profile?.AvatarUrl ?? "ms-appx:///ProviderAssets/Widgets/Game_Chunithm.png";
-            PaneAvatar.Source = new BitmapImage(new Uri(avatarUri)) { DecodePixelWidth = 96 };
+            PaneAvatar.Source = RemoteImages.Load(
+                profile?.AvatarUrl,
+                96,
+                "ms-appx:///ProviderAssets/Widgets/Game_Chunithm.png");
             Title = AppBrand.Name;
         }
         else
@@ -662,8 +809,10 @@ public sealed partial class MainWindow : Window
             PaneName.Text = player.Name;
             PaneRating.Text = player.Rating.ToString();
             PaneRating.Foreground = GameColors.MaimaiRatingBrush(player.Rating);
-            var avatarUri = player.AvatarUrl ?? $"ms-appx:///Assets/{player.AvatarAssetName}";
-            PaneAvatar.Source = new BitmapImage(new Uri(avatarUri)) { DecodePixelWidth = 96 };
+            PaneAvatar.Source = RemoteImages.Load(
+                player.AvatarUrl,
+                96,
+                $"ms-appx:///Assets/{player.AvatarAssetName}");
             Title = AppBrand.Name;
         }
 
@@ -732,6 +881,23 @@ public sealed partial class MainWindow : Window
         if (tag == "settings")
         {
             pageType = typeof(SettingsPage);
+        }
+        else if (tag == "plugins")
+        {
+            pageType = typeof(PluginPage);
+        }
+        else if (tag.StartsWith("pluginpage:", StringComparison.Ordinal))
+        {
+            var parts = tag.Split(':', 3);
+            if (parts.Length == 3)
+            {
+                pageType = typeof(PluginHostPage);
+                parameter = new PluginPageRequest(parts[1], parts[2]);
+            }
+            else
+            {
+                pageType = typeof(PluginPage);
+            }
         }
         else if (tag == "account")
         {

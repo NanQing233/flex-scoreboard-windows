@@ -88,6 +88,10 @@ public class ChuniWidgetTests
         Assert.Equal("离线旅人", restored.PlayerName);
         Assert.Equal(state.Best30!.Count, restored.Best30!.Count);
         Assert.Equal(state.AjcCount, restored.AjcCount);
+        Assert.NotNull(state.Best30Average);
+        Assert.NotNull(state.New20Average);
+        Assert.Equal(state.Best30Average!.Value, restored.Best30Average!.Value, 8);
+        Assert.Equal(state.New20Average!.Value, restored.New20Average!.Value, 8);
         Assert.NotNull(restored.FeaturedSongProgress);
         Assert.Equal(state.FeaturedSongProgress!.History.Count, restored.FeaturedSongProgress!.History.Count);
     }

@@ -13,7 +13,13 @@ using Windows.UI;
 
 namespace MaiBoard.Controls;
 
-public sealed record OverviewCardSpec(string Id, string Title, OverviewCardSize DefaultSize, Func<UIElement> Build, bool DefaultVisible = true);
+public sealed record OverviewCardSpec(
+    string Id,
+    string Title,
+    OverviewCardSize DefaultSize,
+    Func<UIElement> Build,
+    bool DefaultVisible = true,
+    Func<UIElement>? Preview = null);
 
 /// <summary>
 /// Widget-like dashboard grid for the overview pages. Cards are small/medium/large tiles laid
@@ -339,7 +345,7 @@ public sealed class OverviewBoard : Grid
                     Height = 290,
                     Padding = new Thickness(14),
                     Style = PageUi.Style("AppCardStyle"),
-                    Child = spec.Build(),
+                    Child = spec.Preview?.Invoke() ?? spec.Build(),
                 },
             };
             Grid.SetRow(scaled, 1);

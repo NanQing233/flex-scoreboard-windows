@@ -4,8 +4,8 @@ using System.Text.Json.Serialization;
 
 namespace MaiBoard.Backend.Lxns;
 
-// DTOs for the lxns (落雪咖啡屋) developer API. Only fields the backend actually uses are modelled;
-// unknown fields are ignored by System.Text.Json. Response bodies are never logged or echoed.
+// DTOs for the lxns (落雪咖啡屋) developer API. OAuth all-score requests separately retain
+// sanitized original score objects; other unknown DTO fields are ignored and bodies are not logged.
 
 public sealed class LxnsEnvelope<T>
 {
@@ -51,6 +51,9 @@ public sealed class LxnsPlayer
 
 public sealed class LxnsScore
 {
+    [JsonIgnore]
+    public JsonElement? RawScore { get; set; }
+
     public int Id { get; set; }
 
     [JsonPropertyName("song_name")]

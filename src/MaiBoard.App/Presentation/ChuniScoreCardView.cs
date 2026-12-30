@@ -1,7 +1,8 @@
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
+using MaiBoard.Services;
 using System.Globalization;
 
 namespace MaiBoard.Presentation;
@@ -12,12 +13,11 @@ namespace MaiBoard.Presentation;
 /// </summary>
 public sealed class ChuniScoreCardView
 {
-    private static readonly Dictionary<string, BitmapImage> CoverCache = new(StringComparer.Ordinal);
-
-    public ChuniScoreCardView(ChuniChartScore model, int? rank = null)
+    public ChuniScoreCardView(ChuniChartScore model, int? rank = null, IReadOnlyList<NativeScoreRule>? rules = null)
     {
         Model = model;
         Rank = rank;
+        _rules = rules ?? Array.Empty<NativeScoreRule>();
 
         var rankColors = Palette.RankColors(rank);
         RankBackground = rankColors.Background;
@@ -26,9 +26,11 @@ public sealed class ChuniScoreCardView
 
     public ChuniChartScore Model { get; }
     public int? Rank { get; }
+    private readonly IReadOnlyList<NativeScoreRule> _rules;
+    private NativeScoreStyle Style => NativeScoreStyle.Resolve(_rules, Model.MetricsAvailable, Model.MetricsAvailable);
+    private double DisplayRating => NativeScoreProjection.Rating(Model, _rules);
 
-    public ImageSource Cover => LoadCover(
-        string.IsNullOrWhiteSpace(Model.CoverUrl) ? PageUi.ChuniPlaceholder : Model.CoverUrl!);
+    public ImageSource Cover => RemoteImages.Load(Model.CoverUrl, 160, PageUi.ChuniPlaceholder);
     public string CoverAlt => $"{Title} 曲绘";
     public string Title => string.IsNullOrWhiteSpace(Model.Title) ? "未知曲目" : Model.Title;
     public string Artist => Model.Artist;
@@ -57,19 +59,21 @@ public sealed class ChuniScoreCardView
 
     public string AchievementText => ChuniUi.ScoreText(Model);
     public Brush AchievementForeground => Model.MetricsAvailable
-        ? GameColors.ChuniRankBrush(Model.Score)
+        ? (Style.AchievementColor is string color ? Palette.Brush(color) : GameColors.ChuniRankBrush(Model.Score))
         : GameColors.FlatBrush;
     public string RateText => Model.MetricsAvailable ? ChuniUi.RankLabel(Model.Rank) : string.Empty;
 
     // Main value is the score, and the pill carries the Rating (no DX RATING in CHUNITHM).
-    public string DxRatingText => ChuniUi.RatingText(Model);
-    public string DxRatingCaption => "RATING";
+    public string DxRatingText => _rules.Count > 0 && Model.MetricsAvailable
+        ? $"插件 {DisplayRating.ToString("0.00", CultureInfo.InvariantCulture)}" : ChuniUi.RatingText(Model);
+    public string DxRatingCaption => _rules.Count > 0 && Model.MetricsAvailable ? "插件计算" : "RATING";
 
     public Brush RatingBackground => Model.MetricsAvailable
-        ? GameColors.ChuniRatingSoftBrush(Model.Rating)
+        ? (Style.RatingBackground is string background ? Palette.Brush(background) : GameColors.ChuniRatingSoftBrush(DisplayRating))
         : GameColors.FlatSoftBrush;
     public Brush RatingForeground => Model.MetricsAvailable
-        ? GameColors.ChuniRatingBrush(Model.Rating)
+        ? (Style.RatingColor is string color
+            ? Palette.Brush(color) : GameColors.ChuniRatingBrush(DisplayRating))
         : GameColors.FlatBrush;
 
     public string RankText => Rank is int r ? $"#{r:00}" : string.Empty;
@@ -77,14 +81,4 @@ public sealed class ChuniScoreCardView
     public SolidColorBrush RankBackground { get; }
     public SolidColorBrush RankForeground { get; }
 
-    private static ImageSource LoadCover(string uri)
-    {
-        if (!CoverCache.TryGetValue(uri, out var image))
-        {
-            image = new BitmapImage(new Uri(uri)) { DecodePixelWidth = 160 };
-            CoverCache[uri] = image;
-        }
-
-        return image;
-    }
 }

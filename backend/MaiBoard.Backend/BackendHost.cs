@@ -20,6 +20,17 @@ public sealed class BackendHost
 {
     public static async Task<int> RunAsync(string[] args)
     {
+        // Set the process default before either the developer or OAuth client creates a handler.
+        if (!BackendProxy.TryCreate(
+                Environment.GetEnvironmentVariable(BackendProxy.ModeEnvironmentVariable),
+                Environment.GetEnvironmentVariable(BackendProxy.UrlEnvironmentVariable),
+                HttpClient.DefaultProxy, out var proxy))
+        {
+            Console.Error.WriteLine("[MaiBoard.Backend] 启动失败：请检查 MAIBOARD_PROXY_MODE 和 MAIBOARD_PROXY_URL。");
+            return 1;
+        }
+        HttpClient.DefaultProxy = proxy;
+
         // The key is read from disk once at startup. It is never placed in configuration,
         // logs, exceptions or responses. The legacy developer API is optional now that OAuth is
         // the primary data source: without a key the server still starts and only the old

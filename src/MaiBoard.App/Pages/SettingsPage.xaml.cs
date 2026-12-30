@@ -15,10 +15,20 @@ public sealed partial class SettingsPage : Page
     private readonly DispatcherTimer _memoryTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _fontsLoaded;
     private int _memoryWatch;
+    private bool _proxyReady;
+    private int _serviceRestart;
 
     public SettingsPage()
     {
-        InitializeComponent();
+        try
+        {
+            InitializeComponent();
+        }
+        catch (Exception ex)
+        {
+            App.LogError("SettingsPage.InitializeComponent", ex);
+            throw;
+        }
         AboutAppNameText.Text = AppBrand.Name;
         _syncingTheme = true;
         ThemeModeBox.SelectedIndex = ThemeService.Current switch
@@ -35,8 +45,9 @@ public sealed partial class SettingsPage : Page
         {
             LoadFontChoices();
         }
-        catch
+        catch (Exception ex)
         {
+            App.LogError("SettingsPage.LoadFontChoices", ex);
         }
         ScoreDisplayCountBox.SelectedIndex = ShellPreferences.ScoreDisplayCount switch
         {
@@ -64,8 +75,9 @@ public sealed partial class SettingsPage : Page
                 RefreshMemory();
                 _memoryTimer.Start();
             }
-            catch
+            catch (Exception ex)
             {
+                App.LogError("SettingsPage.Loaded", ex);
             }
         };
         Unloaded += (_, _) =>
@@ -73,6 +85,18 @@ public sealed partial class SettingsPage : Page
             _memoryWatch++;
             _memoryTimer.Stop();
         };
+        // SelectedIndex / Text 会同步触发事件。此时 _proxyReady 仍为 false，处理函数直接返回，
+        // 不会写入设置，也不会重置图片或重启本地服务。
+        try
+        {
+            ConfigureProxyControls();
+        }
+        catch (Exception ex)
+        {
+            App.LogError("SettingsPage.ConfigureProxyControls", ex);
+            throw;
+        }
+        _proxyReady = true;
     }
 
     private void OnThemeSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -263,6 +287,142 @@ public sealed partial class SettingsPage : Page
         {
             ShellPreferences.ScoreDisplayCount = count;
         }
+    }
+
+    private void ConfigureProxyControls()
+    {
+        var settings = ProxySettings.Current;
+        SelectProxyMode(AppProxyModeBox, settings.Application.Mode);
+        AppProxyAddressBox.Text = settings.ApplicationCustomAddress ?? string.Empty;
+        ApplyAppProxyEditor();
+        SelectProxyMode(PluginProxyModeBox, settings.PluginDownload.Mode);
+        PluginProxyAddressBox.Text = settings.PluginDownloadCustomAddress ?? string.Empty;
+        ApplyPluginProxyEditor();
+    }
+
+    private void OnAppProxyModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_proxyReady) return;
+        ApplyAppProxyEditor();
+        CommitApplicationProxy();
+    }
+
+    private void OnAppProxyAddressChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_proxyReady || !IsCustomMode(AppProxyModeBox)) return;
+        CommitApplicationProxy();
+    }
+
+    private void OnPluginProxyModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_proxyReady) return;
+        ApplyPluginProxyEditor();
+        CommitPluginProxy();
+    }
+
+    private void OnPluginProxyAddressChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_proxyReady || !IsCustomMode(PluginProxyModeBox)) return;
+        CommitPluginProxy();
+    }
+
+    private void ApplyAppProxyEditor()
+    {
+        var custom = IsCustomMode(AppProxyModeBox);
+        AppProxyAddressBox.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        if (!custom) AppProxyErrorText.Visibility = Visibility.Collapsed;
+    }
+
+    private void ApplyPluginProxyEditor()
+    {
+        var custom = IsCustomMode(PluginProxyModeBox);
+        PluginProxyAddressBox.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        if (!custom) PluginProxyErrorText.Visibility = Visibility.Collapsed;
+    }
+
+    private void CommitApplicationProxy()
+    {
+        var mode = SelectedProxyMode(AppProxyModeBox);
+        if (IsCustomMode(AppProxyModeBox)
+            && !ProxySettings.Choice.TryParseAddress(AppProxyAddressBox.Text, out _))
+        {
+            AppProxyErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        AppProxyErrorText.Visibility = Visibility.Collapsed;
+        if (!ProxySettings.Current.TryUpdateApplication(mode, AppProxyAddressBox.Text)) return;
+        RemoteImages.Reset();
+        _ = RestartOwnedServiceAsync();
+    }
+
+    private void CommitPluginProxy()
+    {
+        var mode = SelectedProxyMode(PluginProxyModeBox);
+        if (IsCustomMode(PluginProxyModeBox)
+            && !ProxySettings.Choice.TryParseAddress(PluginProxyAddressBox.Text, out _))
+        {
+            PluginProxyErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        PluginProxyErrorText.Visibility = Visibility.Collapsed;
+        ProxySettings.Current.TryUpdatePluginDownload(mode, PluginProxyAddressBox.Text);
+    }
+
+    private async Task RestartOwnedServiceAsync()
+    {
+        var generation = ++_serviceRestart;
+        try
+        {
+            await LocalBackendHost.EnsureStartedAsync();
+        }
+        catch (Exception)
+        {
+            if (generation != _serviceRestart) return;
+            try
+            {
+                AppProxyRestartText.Visibility = Visibility.Visible;
+            }
+            catch
+            {
+                // 页面已经离开时不再改界面。
+            }
+
+            return;
+        }
+
+        if (generation != _serviceRestart) return;
+        try
+        {
+            AppProxyRestartText.Visibility = Visibility.Collapsed;
+        }
+        catch
+        {
+        }
+    }
+
+    private static bool IsCustomMode(ComboBox box)
+        => string.Equals(SelectedProxyMode(box), ProxySettings.Choice.CustomMode, StringComparison.Ordinal);
+
+    private static string SelectedProxyMode(ComboBox box)
+        => box.SelectedItem is ComboBoxItem { Tag: string tag } && tag.Length > 0
+            ? tag
+            : ProxySettings.Choice.SystemMode;
+
+    private static void SelectProxyMode(ComboBox box, string mode)
+    {
+        for (var i = 0; i < box.Items.Count; i++)
+        {
+            if (box.Items[i] is ComboBoxItem item
+                && string.Equals(item.Tag as string, mode, StringComparison.Ordinal))
+            {
+                box.SelectedIndex = i;
+                return;
+            }
+        }
+
+        box.SelectedIndex = 0;
     }
 
 }

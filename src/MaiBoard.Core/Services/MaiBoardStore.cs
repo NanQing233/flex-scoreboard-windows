@@ -37,6 +37,7 @@ public sealed class MaiBoardStore
     public string DataSourceLabel { get; private set; } = string.Empty;
     public IReadOnlyList<string> Warnings { get; private set; } = Array.Empty<string>();
     public DateTimeOffset? LastFetchedAt { get; private set; }
+    public long SnapshotVersion { get; private set; }
 
     public int Best15Total => Best15.Sum(score => score.DxRating);
     public int Best35Total => Best35.Sum(score => score.DxRating);
@@ -53,6 +54,7 @@ public sealed class MaiBoardStore
     public void ApplySnapshot(PlayerSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
+        SnapshotVersion++;
 
         Player = snapshot.Player;
         Best15 = snapshot.Best15;
@@ -77,8 +79,35 @@ public sealed class MaiBoardStore
 
     public void ResetToSample() => ApplySample();
 
+    /// <summary>
+    /// Drops the current player's scores without restoring the bundled sample.
+    /// Used while switching accounts so a failed load cannot keep showing the previous person.
+    /// </summary>
+    public void Clear()
+    {
+        SnapshotVersion++;
+        Player = new PlayerProfile(
+            string.Empty, 0, 0, 0, string.Empty, 0, string.Empty, 0, string.Empty, string.Empty, default);
+        AllScores = Array.Empty<ChartScore>();
+        Best15 = Array.Empty<ChartScore>();
+        Best35 = Array.Empty<ChartScore>();
+        AllPerfectScores = Array.Empty<ChartScore>();
+        FullComboScores = Array.Empty<ChartScore>();
+        Recents = Array.Empty<PlayedChart>();
+        DxSelections = Array.Empty<ChartScore>();
+        StandardSelections = Array.Empty<ChartScore>();
+        RatingTrend = Array.Empty<RatingTrendPoint>();
+        UploadHeatmap = Array.Empty<UploadHeatmapDay>();
+        FeaturedSongProgress = null;
+        Warnings = Array.Empty<string>();
+        LastFetchedAt = null;
+        IsSampleData = false;
+        DataSourceLabel = string.Empty;
+    }
+
     private void ApplySample()
     {
+        SnapshotVersion++;
         Player = _sample.Player;
         AllScores = _sample.AllScores;
         Best15 = _sample.Best15;

@@ -11,7 +11,9 @@ namespace MaiBoard.Pages;
 public sealed partial class AccountPage : Page
 {
     private bool _busy;
+    private bool _addingAccount;
     private bool _syncingSyncInterval;
+    private string? _addedAccountId;
     private CancellationTokenSource? _pollCts;
 
     public AccountPage()
@@ -79,9 +81,11 @@ public sealed partial class AccountPage : Page
         SyncIntervalPanel.Visibility = authenticated ? Visibility.Visible : Visibility.Collapsed;
         RefreshButton.Visibility = authenticated ? Visibility.Visible : Visibility.Collapsed;
         LogoutButton.Visibility = authenticated ? Visibility.Visible : Visibility.Collapsed;
-        LoginButton.Visibility = authenticated ? Visibility.Collapsed : Visibility.Visible;
+        LoginButton.Visibility = configured ? Visibility.Visible : Visibility.Collapsed;
+        LoginButton.Content = authenticated ? "添加账号" : "登录落雪账号";
+        AutomationProperties.SetName(LoginButton, authenticated ? "添加账号" : "登录落雪账号");
         LoginButton.IsEnabled = configured && !_busy;
-        ManualCodePanel.Visibility = configured && !authenticated ? Visibility.Visible : Visibility.Collapsed;
+        ManualCodePanel.Visibility = configured && (!authenticated || _addingAccount) ? Visibility.Visible : Visibility.Collapsed;
         SetupPanel.Visibility = configured ? Visibility.Collapsed : Visibility.Visible;
 
         if (authenticated)
@@ -120,9 +124,18 @@ public sealed partial class AccountPage : Page
         if (_busy) return;
         _busy = true;
         LoginButton.IsEnabled = false;
+        var wasAuthenticated = App.IsAuthenticated;
+        if (wasAuthenticated) _addingAccount = true;
         try
         {
+            var before = await App.Backend.GetOAuthStatusAsync();
+            wasAuthenticated = OAuthJson.GetBool(before, "authenticated");
+            _addingAccount = wasAuthenticated;
+            if (_addingAccount) ManualCodePanel.Visibility = Visibility.Visible;
+            var baselineRevision = OAuthJson.GetString(before, "sessionRevision");
+            var baselineLast = OAuthJson.GetString(before, "lastAuthorizedAccountId");
             var started = await App.Backend.StartOAuthAsync();
+            baselineRevision = OAuthJson.GetString(started, "sessionRevision") ?? baselineRevision;
             var authorizeUrl = OAuthJson.GetString(started, "authorizeUrl");
             if (string.IsNullOrWhiteSpace(authorizeUrl) || !Uri.TryCreate(authorizeUrl, UriKind.Absolute, out var uri))
             {
@@ -150,7 +163,7 @@ public sealed partial class AccountPage : Page
                 ShowInfo(InfoBarSeverity.Informational, "已在浏览器打开授权页面。请完成登录与授权，本页会自动继续。");
             }
 
-            await WaitForAuthorizationAsync();
+            await WaitForAuthorizationAsync(wasAuthenticated, baselineRevision, baselineLast);
         }
         catch (BackendException ex)
         {
@@ -163,12 +176,13 @@ public sealed partial class AccountPage : Page
         }
         finally
         {
+            _addingAccount = false;
             _busy = false;
             LoginButton.IsEnabled = true;
         }
     }
 
-    private async Task WaitForAuthorizationAsync()
+    private async Task WaitForAuthorizationAsync(bool wasAuthenticated, string? baselineRevision, string? baselineLast)
     {
         CancelPolling();
         _pollCts = new CancellationTokenSource();
@@ -179,12 +193,9 @@ public sealed partial class AccountPage : Page
             {
                 await Task.Delay(TimeSpan.FromSeconds(2), token);
                 var status = await App.Backend.GetOAuthStatusAsync(token);
-                if (OAuthJson.GetBool(status, "authenticated"))
-                {
-                    ApplyStatus(status);
-                    await CompleteAuthorizationAsync();
-                    return;
-                }
+                if (!AuthorizationFinished(status, wasAuthenticated, baselineRevision, baselineLast)) continue;
+                await FinishAuthorizationAsync(status, wasAuthenticated);
+                return;
             }
 
             ShowInfo(InfoBarSeverity.Warning, "还没有收到授权完成的结果。可以再等待一会儿，或重新点击登录。");
@@ -203,6 +214,42 @@ public sealed partial class AccountPage : Page
         }
     }
 
+    private static bool AuthorizationFinished(
+        JsonElement status,
+        bool wasAuthenticated,
+        string? baselineRevision,
+        string? baselineLast)
+    {
+        var revision = OAuthJson.GetString(status, "sessionRevision");
+        if (!string.IsNullOrWhiteSpace(revision) && !string.Equals(revision, baselineRevision, StringComparison.Ordinal))
+            return true;
+        var last = OAuthJson.GetString(status, "lastAuthorizedAccountId");
+        if (!string.IsNullOrWhiteSpace(last) && !string.Equals(last, baselineLast, StringComparison.Ordinal))
+            return true;
+        return !wasAuthenticated && OAuthJson.GetBool(status, "authenticated") && string.IsNullOrWhiteSpace(baselineRevision);
+    }
+
+    private async Task FinishAuthorizationAsync(JsonElement status, bool wasAuthenticated)
+    {
+        _addingAccount = false;
+        App.RememberAccounts(status);
+        ApplyStatus(status);
+        var last = OAuthJson.GetString(status, "lastAuthorizedAccountId");
+        var active = OAuthJson.GetString(status, "activeAccountId") ?? App.ActiveAccountId;
+        var addedAnother = wasAuthenticated
+            && !string.IsNullOrWhiteSpace(last)
+            && !string.Equals(last, active, StringComparison.Ordinal);
+        if (addedAnother)
+        {
+            _addedAccountId = last;
+            ShowInfo(InfoBarSeverity.Success, $"已添加账号「{App.AccountName(last)}」。当前仍使用原来的账号。", offerSwitch: true);
+            return;
+        }
+
+        _addedAccountId = null;
+        await CompleteAuthorizationAsync();
+    }
+
     private async Task CompleteAuthorizationAsync()
     {
         ShowInfo(InfoBarSeverity.Informational, "登录成功，正在同步你的舞萌 DX 与中二节奏数据…");
@@ -210,6 +257,13 @@ public sealed partial class AccountPage : Page
         {
             var result = await App.LoadOAuthDataAsync();
             await RefreshStatusAsync();
+            if (result.AccountChanged)
+            {
+                ShowInfo(InfoBarSeverity.Warning, "账号已切换，未应用这次同步。");
+                return;
+            }
+
+            if (result.Superseded) return;
             if (result.MaimaiLoaded || result.ChuniLoaded)
             {
                 var loaded = new List<string>();
@@ -255,14 +309,14 @@ public sealed partial class AccountPage : Page
         CancelPolling();
         _busy = true;
         SubmitCodeButton.IsEnabled = false;
+        var wasAuthenticated = App.IsAuthenticated;
         try
         {
             var status = await App.Backend.ExchangeOAuthCodeAsync(code);
-            ApplyStatus(status);
-            if (OAuthJson.GetBool(status, "authenticated"))
+            if (OAuthJson.GetBool(status, "authenticated") || !string.IsNullOrWhiteSpace(OAuthJson.GetString(status, "lastAuthorizedAccountId")))
             {
                 ManualCodeBox.Text = string.Empty;
-                await CompleteAuthorizationAsync();
+                await FinishAuthorizationAsync(status, wasAuthenticated);
             }
             else
             {
@@ -294,6 +348,13 @@ public sealed partial class AccountPage : Page
         {
             ShowInfo(InfoBarSeverity.Informational, "正在刷新你的舞萌 DX 与中二节奏数据…");
             var result = await App.LoadOAuthDataAsync();
+            if (result.AccountChanged)
+            {
+                ShowInfo(InfoBarSeverity.Warning, "账号已切换，这次刷新已取消。");
+                return;
+            }
+
+            if (result.Superseded) return;
             if (result.MaimaiLoaded || result.ChuniLoaded)
             {
                 var loaded = new List<string>();
@@ -335,10 +396,40 @@ public sealed partial class AccountPage : Page
         try
         {
             await App.Backend.LogoutOAuthAsync();
-            await App.HandleLoggedOutAsync();
             var status = await App.Backend.GetOAuthStatusAsync();
-            ApplyStatus(status);
-            ShowInfo(InfoBarSeverity.Informational, "已退出登录。");
+            App.RememberAccounts(status);
+            if (OAuthJson.GetBool(status, "authenticated"))
+            {
+                ShowInfo(InfoBarSeverity.Informational, "正在切换到剩余账号…");
+                var result = await App.LoadRemainingAccountAsync();
+                await RefreshStatusAsync();
+                if (result.AccountChanged || result.Superseded)
+                {
+                    ShowInfo(InfoBarSeverity.Warning, "账号状态已变化，未保留上一个账号的数据。");
+                }
+                else if (result.MaimaiLoaded || result.ChuniLoaded)
+                {
+                    var loaded = new List<string>();
+                    if (result.MaimaiLoaded) loaded.Add("舞萌 DX");
+                    if (result.ChuniLoaded) loaded.Add("中二节奏");
+                    ShowInfo(InfoBarSeverity.Success, $"已退出当前账号，并切换到「{App.AccountName(App.ActiveAccountId)}」。已同步 {string.Join("、", loaded)} 数据。");
+                    if ((App.CurrentGame == GameKind.Maimai && result.MaimaiLoaded) ||
+                        (App.CurrentGame == GameKind.Chunithm && result.ChuniLoaded))
+                    {
+                        App.Window?.NavigateTo("overview");
+                    }
+                }
+                else
+                {
+                    ShowInfo(InfoBarSeverity.Warning, "已切换到剩余账号，但还没有可展示的游戏数据。");
+                }
+            }
+            else
+            {
+                await App.HandleLoggedOutAsync();
+                ApplyStatus(status);
+                ShowInfo(InfoBarSeverity.Informational, "已退出登录。");
+            }
         }
         catch (BackendException ex)
         {
@@ -356,10 +447,68 @@ public sealed partial class AccountPage : Page
         }
     }
 
-    private void ShowInfo(InfoBarSeverity severity, string message)
+    private async void OnSwitchAddedAccountClick(object sender, RoutedEventArgs e)
+    {
+        var id = _addedAccountId;
+        if (_busy || string.IsNullOrWhiteSpace(id)) return;
+        if (string.Equals(id, App.ActiveAccountId, StringComparison.Ordinal)) return;
+        _busy = true;
+        SwitchAddedAccountButton.IsEnabled = false;
+        try
+        {
+            ShowInfo(InfoBarSeverity.Informational, "正在切换账号…");
+            var result = await App.SwitchAccountAsync(id);
+            _addedAccountId = null;
+            await RefreshStatusAsync();
+            if (result.AccountChanged || result.Superseded)
+            {
+                ShowInfo(InfoBarSeverity.Warning, "账号状态已变化，未应用这次数据。");
+                return;
+            }
+
+            if (result.MaimaiLoaded || result.ChuniLoaded)
+            {
+                var loaded = new List<string>();
+                if (result.MaimaiLoaded) loaded.Add("舞萌 DX");
+                if (result.ChuniLoaded) loaded.Add("中二节奏");
+                var message = $"已切换到「{App.AccountName(id)}」。已同步 {string.Join("、", loaded)} 数据。";
+                if (!string.IsNullOrWhiteSpace(result.MaimaiError)) message += $" 舞萌 DX：{result.MaimaiError}";
+                if (!string.IsNullOrWhiteSpace(result.ChuniError)) message += $" 中二节奏：{result.ChuniError}";
+                ShowInfo(InfoBarSeverity.Success, message);
+                if ((App.CurrentGame == GameKind.Maimai && result.MaimaiLoaded) ||
+                    (App.CurrentGame == GameKind.Chunithm && result.ChuniLoaded))
+                {
+                    App.Window?.NavigateTo("overview");
+                }
+            }
+            else
+            {
+                var errors = string.Join(" ", new[] { result.MaimaiError, result.ChuniError }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                ShowInfo(InfoBarSeverity.Warning, string.IsNullOrWhiteSpace(errors) ? "已切换账号，但还没有可展示的游戏数据。" : errors);
+            }
+        }
+        catch (BackendException ex)
+        {
+            ShowInfo(InfoBarSeverity.Error, ex.Message);
+        }
+        catch (Exception ex)
+        {
+            App.LogError("SwitchAddedAccount", ex);
+            ShowInfo(InfoBarSeverity.Error, "切换账号时出现问题，请稍后重试。");
+        }
+        finally
+        {
+            _busy = false;
+            SwitchAddedAccountButton.IsEnabled = true;
+        }
+    }
+
+    private void ShowInfo(InfoBarSeverity severity, string message, bool offerSwitch = false)
     {
         LoginInfoBar.Severity = severity;
         LoginInfoBar.Message = message;
+        SwitchAddedAccountButton.Visibility = offerSwitch ? Visibility.Visible : Visibility.Collapsed;
+        if (!offerSwitch) _addedAccountId = null;
         LoginInfoBar.IsOpen = true;
     }
 }

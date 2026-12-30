@@ -358,7 +358,8 @@ public sealed class LxnsOAuthApiClient : IDisposable
             try
             {
                 await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                var wrapped = await JsonSerializer.DeserializeAsync<LxnsEnvelope<T>>(stream, JsonOptions, ct).ConfigureAwait(false);
+                var options = endpointName is "maimai_scores" or "chuni_scores" ? ScoreJson.Options : JsonOptions;
+                var wrapped = await JsonSerializer.DeserializeAsync<LxnsEnvelope<T>>(stream, options, ct).ConfigureAwait(false);
                 if (wrapped is null)
                 {
                     LogFailure("data", endpointName, nameof(OAuthUpstreamKind.BadResponse), null, status, stopwatch.ElapsedMilliseconds);

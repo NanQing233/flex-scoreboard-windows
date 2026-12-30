@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Foundation;
 using Windows.UI;
 using FontWeight = Windows.UI.Text.FontWeight;
@@ -393,7 +392,6 @@ public static class GameColors
 /// </summary>
 internal static class PageUi
 {
-    private static readonly Dictionary<string, BitmapImage> BitmapCache = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Style?> StyleCache = new(StringComparer.Ordinal);
 
     public const string ChuniPlaceholder = "ms-appx:///ProviderAssets/Widgets/Game_Chunithm.png";
@@ -638,38 +636,7 @@ internal static class PageUi
         string? alt = null)
     {
         var image = new Image { Width = size, Height = size, Stretch = Stretch.UniformToFill };
-        var primary = string.IsNullOrWhiteSpace(url) ? fallbackUrl : url.Trim();
-        var bitmap = LoadBitmap(primary, decodeWidth);
-        if (bitmap is null && !string.Equals(primary, fallbackUrl, StringComparison.Ordinal))
-        {
-            // Malformed URL: show the fallback immediately instead of an empty box.
-            primary = fallbackUrl;
-            bitmap = LoadBitmap(primary, decodeWidth);
-        }
-
-        if (bitmap is not null)
-        {
-            image.Source = bitmap;
-        }
-
-        if (!string.Equals(primary, fallbackUrl, StringComparison.Ordinal))
-        {
-            var swapped = false;
-            image.ImageFailed += (_, _) =>
-            {
-                if (swapped)
-                {
-                    return;
-                }
-
-                swapped = true;
-                var fallback = LoadBitmap(fallbackUrl, decodeWidth);
-                if (fallback is not null)
-                {
-                    image.Source = fallback;
-                }
-            };
-        }
+        image.Source = RemoteImages.Load(url, decodeWidth, fallbackUrl);
 
         if (!string.IsNullOrWhiteSpace(alt))
         {
@@ -686,36 +653,6 @@ internal static class PageUi
             HorizontalAlignment = HorizontalAlignment.Left,
             Child = image,
         };
-    }
-
-    private static BitmapImage? LoadBitmap(string url, int decodeWidth)
-    {
-        if (string.IsNullOrWhiteSpace(url))
-        {
-            return null;
-        }
-
-        var key = decodeWidth + "|" + url;
-        if (BitmapCache.TryGetValue(key, out var cached))
-        {
-            return cached;
-        }
-
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-        {
-            return null;
-        }
-
-        try
-        {
-            var bitmap = new BitmapImage(uri) { DecodePixelWidth = decodeWidth };
-            BitmapCache[key] = bitmap;
-            return bitmap;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     // ------------------------------------------------------- shared blocks

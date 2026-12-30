@@ -1,4 +1,6 @@
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,6 +21,7 @@ public sealed partial class SearchPage : Page
         SortCombo.SelectedIndex = 0;
         _ready = true;
         ApplyFilters();
+        NativeRuleRefresh.Attach(this, ApplyFilters);
     }
 
     private void OnKeywordTextChanged(object sender, TextChangedEventArgs e)
@@ -89,7 +92,10 @@ public sealed partial class SearchPage : Page
 
         var store = App.Store;
         var results = store.Search(query);
-        ResultsRepeater.ItemsSource = results.Select(score => new ScoreCardView(score)).ToList();
+        var rules = NativeScoreRules.Active("maimai");
+        if (rules.Count > 0)
+            results = NativeScoreProjection.Sort(results, (SortCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "rating", rules);
+        ResultsRepeater.ItemsSource = results.Select(score => new ScoreCardView(score, rules: rules)).ToList();
         ResultBadgeText.Text = $"找到 {results.Count} / {store.AllScores.Count} 张谱面";
         EmptyState.Visibility = results.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ResultsScroller.Visibility = results.Count == 0 ? Visibility.Collapsed : Visibility.Visible;

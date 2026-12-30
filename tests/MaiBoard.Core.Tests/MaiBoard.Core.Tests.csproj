@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -20,6 +20,17 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MaiBoard.Core\MaiBoard.Core.csproj" />
+    <Compile Include="..\..\src\MaiBoard.App\Plugins\PluginMarketplace.cs" Link="PluginMarketplace.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Plugins\PluginModels.cs" Link="PluginModels.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Widgets\WidgetProjection.cs" Link="WidgetProjection.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Widgets\B15WidgetCard.cs" Link="AppWidgets\B15WidgetCard.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Widgets\WidgetCards.cs" Link="AppWidgets\WidgetCards.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Widgets\ChuniWidgetCards.cs" Link="AppWidgets\ChuniWidgetCards.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Widgets\LoggedOutWidgetCard.cs" Link="AppWidgets\LoggedOutWidgetCard.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Plugins\PluginInstaller.cs" Link="PluginInstaller.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Plugins\PluginNativeRuntime.cs" Link="PluginNativeRuntime.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Plugins\PluginManifestIO.cs" Link="PluginManifestIO.cs" />
+    <Compile Include="..\..\src\MaiBoard.App\Plugins\PluginPaths.cs" Link="PluginPaths.cs" />
   </ItemGroup>
 
 </Project>

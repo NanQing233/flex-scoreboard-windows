@@ -35,7 +35,7 @@ $makeAppx = Find-SdkTool 'makeappx'
 $signTool = Find-SdkTool 'signtool'
 $artifacts = Join-Path $projectRoot 'artifacts\msix'
 $stage = Join-Path $artifacts 'stage'
-$msix = Join-Path $artifacts "MaiBoard.Prototype_${version}_x64.msix"
+$msix = Join-Path $artifacts "FlexScoreboard_${version}_x64.msix"
 New-Item -ItemType Directory -Path $artifacts -Force | Out-Null
 if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
@@ -43,6 +43,10 @@ New-Item -ItemType Directory -Path $stage -Force | Out-Null
 # Stage a clean loose-layout copy. PDBs, the build recipe and the publish scratch folder
 # are not package payload. The COM widget provider is inside MaiBoard.exe itself.
 Copy-Item -Path (Join-Path $output '*') -Destination $stage -Recurse -Force
+# License and third-party notices are distribution documents, not PRI resources.
+# Stage them here so the build stays warning-free and the MSIX carries them verbatim.
+Copy-Item -LiteralPath (Join-Path $projectRoot 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt') -Force
+Copy-Item -LiteralPath (Join-Path $projectRoot 'licenses') -Destination (Join-Path $stage 'licenses') -Recurse -Force
 Get-ChildItem $stage -Filter '*.pdb' -File -Recurse | Remove-Item -Force
 Get-ChildItem $stage -Filter '*.appxrecipe' -File | Remove-Item -Force
 $publishScratch = Join-Path $stage 'publish'
@@ -56,11 +60,11 @@ $cert = if ($CertificateThumbprint) {
     Get-Item "Cert:\CurrentUser\My\$CertificateThumbprint" -ErrorAction Stop
 } else {
     Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert |
-        Where-Object Subject -eq 'CN=MaiBoard Dev' |
+        Where-Object Subject -eq 'CN=NanQing' |
         Select-Object -First 1
 }
 if (-not $cert) {
-    throw '未找到 CN=MaiBoard Dev 的本机代码签名证书。请先创建并信任开发证书，详见 README。'
+    throw '未找到 CN=NanQing 的本机代码签名证书。请先创建并信任开发证书，详见 README。'
 }
 
 Write-Host "==> SignTool $($cert.Thumbprint)"

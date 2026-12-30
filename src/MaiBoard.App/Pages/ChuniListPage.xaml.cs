@@ -1,5 +1,7 @@
 using System.Globalization;
 using MaiBoard.Core.Models;
+using MaiBoard.Core.Plugins;
+using MaiBoard.Plugins;
 using MaiBoard.Presentation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -28,6 +30,7 @@ public sealed partial class ChuniListPage : Page
                 App.ShowSongPreview(GameKind.Chunithm, chart.SongId, 0, chart.DifficultyIndex, null, chart);
             }
         };
+        NativeRuleRefresh.Attach(this, Render);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -79,10 +82,10 @@ public sealed partial class ChuniListPage : Page
             "New 20",
             "当前版本谱面最佳成绩",
             $"N20 平均  {average}",
-            (average, "平均 Rating，空位按 0"),
+            (average, NativeScoreRules.Active("chunithm").Count > 0 ? "原始平均 Rating，空位按 0" : "平均 Rating，空位按 0"),
             (AverageScore(list), $"{count} 张谱面平均得分"),
             (JusticeSplitText(list), "AJC / AJ"),
-            BuildItems(ScoreSort.Apply(list, Board.SortMode)),
+            BuildItems(list, Board.SortMode),
             "仅展示最佳成绩记录。",
             "暂无 New 20 成绩",
             "暂无最佳成绩记录。");
@@ -101,10 +104,10 @@ public sealed partial class ChuniListPage : Page
             "Best 30",
             "旧版本谱面最佳成绩",
             $"B30 平均  {average}",
-            (average, "平均 Rating，空位按 0"),
+            (average, NativeScoreRules.Active("chunithm").Count > 0 ? "原始平均 Rating，空位按 0" : "平均 Rating，空位按 0"),
             (AverageScore(list), $"{count} 张谱面平均得分"),
             (JusticeSplitText(list), "AJC / AJ"),
-            BuildItems(ScoreSort.Apply(list, Board.SortMode)),
+            BuildItems(list, Board.SortMode),
             "仅展示最佳成绩记录。",
             "暂无 Best 30 成绩",
             "暂无最佳成绩记录。");
@@ -126,7 +129,7 @@ public sealed partial class ChuniListPage : Page
             $"AJC / AJ  {count}",
             (list.Count(chart => FullComboOrder(chart.FullCombo) == 0).ToString(CultureInfo.InvariantCulture), "AJC 谱面"),
             (list.Count(chart => FullComboOrder(chart.FullCombo) == 1).ToString(CultureInfo.InvariantCulture), "AJ 谱面"),
-            BuildItems(ScoreSort.Apply(list, Board.SortMode)),
+            BuildItems(list, Board.SortMode),
             "仅统计 AJC 与 AJ；FC 不计入 AJ 列表。",
             "暂无 AJ 谱面",
             "暂无 AJC / AJ 记录。",
@@ -153,7 +156,7 @@ public sealed partial class ChuniListPage : Page
             $"FC 谱面  {count}",
             (fullChainCount.ToString(CultureInfo.InvariantCulture), "Full Chain 谱面"),
             (count.ToString(CultureInfo.InvariantCulture), "FC 谱面"),
-            BuildItems(ScoreSort.Apply(list, Board.SortMode)),
+            BuildItems(list, Board.SortMode),
             "仅统计 FC；AJC / AJ 不计入 FC 列表。Full Chain 为 FC 谱面上的额外标记。",
             "暂无 FC 谱面",
             "暂无 FC 记录。",
@@ -178,12 +181,14 @@ public sealed partial class ChuniListPage : Page
             .Select(group => group.First())
             .ToList();
 
-    private static IReadOnlyList<object> BuildItems(IReadOnlyList<ChuniChartScore> list)
+    private static IReadOnlyList<object> BuildItems(IReadOnlyList<ChuniChartScore> source, string mode)
     {
+        var rules = NativeScoreRules.Active("chunithm");
+        var list = NativeScoreProjection.Sort(source, mode, rules);
         var items = new List<object>(list.Count);
         for (var i = 0; i < list.Count; i++)
         {
-            items.Add(new ChuniScoreCardView(list[i], i + 1));
+            items.Add(new ChuniScoreCardView(list[i], i + 1, rules));
         }
 
         return items;
