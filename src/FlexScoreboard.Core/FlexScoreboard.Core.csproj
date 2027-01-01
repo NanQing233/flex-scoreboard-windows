@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>FlexScoreboard.Core</RootNamespace>
+    <AssemblyName>FlexScoreboard.Core</AssemblyName>
+    <AssemblyTitle>Flex Scoreboard</AssemblyTitle>
+    <Product>Flex Scoreboard</Product>
+    <Company>Flex Scoreboard</Company>
+    <Description>Flex Scoreboard core library</Description>
+  </PropertyGroup>
+</Project>

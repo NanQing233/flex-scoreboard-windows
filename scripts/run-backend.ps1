@@ -25,7 +25,7 @@ if (-not (Test-Path -LiteralPath $KeyFile)) {
 }
 
 $env:LXNS_API_KEY_FILE = (Resolve-Path -LiteralPath $KeyFile).Path
-$env:MAIBOARD_BACKEND_URL = "http://127.0.0.1:$Port"
+$env:FLEXSCOREBOARD_BACKEND_URL = "http://127.0.0.1:$Port"
 $env:DOTNET_CLI_HOME = Join-Path $toolsRoot 'dotnet-home'
 $env:NUGET_PACKAGES = Join-Path $toolsRoot 'nuget-packages'
 $env:NUGET_HTTP_CACHE_PATH = Join-Path $toolsRoot 'nuget-http-cache'
@@ -39,6 +39,6 @@ foreach ($path in @($env:DOTNET_CLI_HOME, $env:NUGET_PACKAGES, $env:NUGET_HTTP_C
     New-Item -ItemType Directory -Path $path -Force | Out-Null
 }
 
-Write-Host "==> 启动 MaiBoard 本地后端：http://127.0.0.1:$Port（仅回环监听）"
-& $dotnet run --project (Join-Path $projectRoot 'backend\MaiBoard.Backend\MaiBoard.Backend.csproj') -c Debug --no-launch-profile
+Write-Host "==> 启动 Flex Scoreboard 本地后端：http://127.0.0.1:$Port（仅回环监听）"
+& $dotnet run --project (Join-Path $projectRoot 'backend\FlexScoreboard.Backend\FlexScoreboard.Backend.csproj') -c Debug --no-launch-profile
 exit $LASTEXITCODE

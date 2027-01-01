@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlexScoreboard.Core\FlexScoreboard.Core.csproj" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Plugins\PluginMarketplace.cs" Link="PluginMarketplace.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Plugins\PluginModels.cs" Link="PluginModels.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Widgets\WidgetProjection.cs" Link="WidgetProjection.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Widgets\B15WidgetCard.cs" Link="AppWidgets\B15WidgetCard.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Widgets\AwardInk.cs" Link="AppWidgets\AwardInk.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Widgets\WidgetCards.cs" Link="AppWidgets\WidgetCards.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Widgets\ChuniWidgetCards.cs" Link="AppWidgets\ChuniWidgetCards.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Widgets\LoggedOutWidgetCard.cs" Link="AppWidgets\LoggedOutWidgetCard.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Plugins\PluginInstaller.cs" Link="PluginInstaller.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Plugins\PluginNativeRuntime.cs" Link="PluginNativeRuntime.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Plugins\PluginManifestIO.cs" Link="PluginManifestIO.cs" />
+    <Compile Include="..\..\src\FlexScoreboard.App\Plugins\PluginPaths.cs" Link="PluginPaths.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,7 +1,7 @@
 <h1 align="center">Flex 查分板 for Windows</h1>
 
 <p align="center">
-  <img src="src/MaiBoard.App/Assets/AppMark.svg" width="112" alt="Flex 查分板" />
+  <img src="src/FlexScoreboard.App/Assets/AppMark.svg" width="112" alt="Flex 查分板" />
 </p>
 
 <p align="center">在 Windows 11 上查看舞萌 DX 与中二节奏的成绩，把常看的榜单和单曲进度放进系统小组件<del>广告</del>板。</p>
@@ -92,7 +92,7 @@ Rating 趋势记录总值和各榜单的变化。上传热力按日期汇总lxns
 舞萌和中二分别提供 **13 种小组件**。玩家名片和概览展示账号近况，版本榜单和候选列表展示谱面成绩，单曲聚焦、Rating 趋势与上传热力跟踪近期变化等。
 
 <p align="center">
-  <a href="docs/screenshots/readme/widgets.png"><img src="docs/screenshots/readme/widgets.png" width="610" alt="Windows 小组件板上的舞萌 Best 35、中二 Best 30 和 New 20" /></a>
+  <a href="docs/screenshots/readme/widgets.png"><img src="docs/screenshots/readme/widgets.png" width="680" alt="Windows 小组件板上的舞萌 DX 与中二节奏概览、玩家名片对照" /></a>
 </p>
 
 ### 插件与扩展
@@ -100,7 +100,7 @@ Rating 趋势记录总值和各榜单的变化。上传热力按日期汇总lxns
 插件页支持从 npm 包名、GitHub 仓库或本地目录安装扩展，也可以浏览 GitHub 与 npm 上带有 `fsw-plugin` topic 的插件市场。已安装插件可以在插件页修改设置、卸载，或添加自定义页面、概览卡片、玩家菜单和 UI 插槽；插件不能新增 Windows 小组件，但启用原版成绩计算规则后，内置小组件会收到相同的计算值。
 
 <p align="center">
-  <a href="docs/screenshots/readme/plugins.png"><img src="docs/screenshots/readme/plugins.png" width="680" alt="插件页：拼图图标、从 npm / GitHub / 本地目录安装插件，以及已安装插件和插件市场" /></a>
+  <a href="docs/screenshots/readme/plugins.png"><img src="docs/screenshots/readme/plugins.png" width="680" alt="插件页：拼图图标、npm / GitHub / 本地目录安装入口、未安装插件空态与插件市场" /></a>
 </p>
 
 ## 安装
@@ -137,11 +137,11 @@ Releases 同时提供 `.msi` 文件，直接双击运行，按安装向导完成
 
 | 源码 | 职责 |
 | --- | --- |
-| [MaiBoard.App](src/MaiBoard.App) | WinUI 3 页面、托盘、主题与本地服务生命周期 |
-| [MaiBoard.Core](src/MaiBoard.Core) | 两款游戏的谱面模型、成绩查询和快照转换 |
-| [MaiBoard.Backend](backend/MaiBoard.Backend) | lxns API、OAuth 会话与本地数据接口 |
-| [Widgets](src/MaiBoard.App/Widgets) | 小组件注册、卡片渲染、翻页和刷新通知 |
-| [Plugins](src/MaiBoard.App/Plugins) | 插件清单、安装、市场聚合、设置持久化与 WebView2 桥接 |
+| [应用（App）](src/FlexScoreboard.App) | WinUI 3 页面、托盘、主题与本地服务生命周期 |
+| [核心库（Core）](src/FlexScoreboard.Core) | 两款游戏的谱面模型、成绩查询和快照转换 |
+| [本地服务（Backend）](backend/FlexScoreboard.Backend) | lxns API、OAuth 会话与本地数据接口 |
+| [Widgets](src/FlexScoreboard.App/Widgets) | 小组件注册、卡片渲染、翻页和刷新通知 |
+| [Plugins](src/FlexScoreboard.App/Plugins) | 插件清单、安装、市场聚合、设置持久化与 WebView2 桥接 |
 
 ## 插件开发
 
@@ -182,7 +182,7 @@ pwsh -File .\scripts\package-msix.ps1 -Configuration Release
 
 ## 许可证
 
-- 当前版本应用与本地服务源码：[MPL-2.0](LICENSE)
+- 应用与本地服务源码（自 `v1.0.0` 起）：[MPL-2.0](LICENSE)
 - Microsoft 运行时组件：[Windows App SDK](licenses/microsoft-windows-app-sdk-2.7.2-license.txt)、[Windows ML Runtime](licenses/microsoft-windows-ml-runtime-2.5.103-license.txt)、[WebView2](licenses/microsoft-webview2-1.0.3719.77-license.txt)、[Windows SDK](licenses/microsoft-windows-sdk-license.txt)
 - .NET Runtime、ASP.NET Core、System.Numerics.Tensors 及改编自 WindowsAppSDK-Samples 的代码：[MIT](licenses/dotnet-runtime-10.0.16-license.txt)（[ASP.NET Core](licenses/aspnetcore-runtime-10.0.16-license.txt)、[System.Numerics.Tensors](licenses/system-numerics-tensors-9.0.0-license.txt)、[WindowsAppSDK-Samples](licenses/microsoft-windowsappsdk-samples-mit.txt)）
 - Hello 示例插件：[MIT](examples/fsw-plugin-hello/LICENSE)

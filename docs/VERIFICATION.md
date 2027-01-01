@@ -1,4 +1,4 @@
-# MaiBoard 舞萌 DX + 中二节奏版 · 验证记录
+# FlexScoreboard 舞萌 DX + 中二节奏版 · 验证记录
 
 验证日期：2026-12-20 凌晨  
 最终验证对象：已安装 MSIX Release **`0.20.2.25`**（**Flex 查分板 / Flex Scoreboard**；WinUI 3 主窗 + 内嵌 self-contained ASP.NET Core 后端 + 26 张 Windows 11 系统小组件；OAuth 版）
@@ -9,7 +9,7 @@
 - 截图 `overview-stat-colors.jpg` 像素：AP+ (249,218,117)、AP (229,194,0)；FC+ (155,227,182)、FC (82,206,135)。构成数字采样为近白 (242,244,247)。
 - Best 15 / Best 35、中二 New 20 / Best 30 使用同一套分色文本；本次点侧栏 Best 15 时窗口被带到前面，页面内容仍停在概览，没有继续点。
 - 小组件没有自定义渐变，AP 族用 Warning、FC 族用 Good；未逐张打开小组件板核对。
-- 自动化：Release 0 警告 0 错误；Core 59/59；后端 436/436。包 `MaiBoard.Prototype_0.20.2.25_x64.msix`，SHA-256 `B9715C71F835DC99EF858EB46EA03400C6C0F7B03B09CAF13092484C71C3DA75`，62,171,555 字节。
+- 自动化：Release 0 警告 0 错误；Core 59/59；后端 436/436。包 `FlexScoreboard_0.20.2.25_x64.msix`，SHA-256 `B9715C71F835DC99EF858EB46EA03400C6C0F7B03B09CAF13092484C71C3DA75`，62,171,555 字节。
 
 ## 0.20.2.24 增量验证（斜向渐变）
 
@@ -309,7 +309,7 @@
 ## 0.16.4.0 增量验证（实际游戏段位/CLASS 图标）
 
 - 纠正：0.16.2–0.16.3 的 RankBadgeUi 是 XAML 自绘；本版完全替换为游戏原始图片资源。
-- 素材：从 GitHub `Lxns-Network/maimai-prober-frontend`（main 分支 zip）提取 `public/assets/maimai/course_rank/0..23.webp`、`public/assets/maimai/class_rank/0..25.webp`、`public/assets/chunithm/class_emblem/base/1..6.webp`、`medal/1..6.webp`；用 Pillow 转 PNG 共 62 张（2,608,095 字节）放入 `src/MaiBoard.App/Assets/Rank/`。核对素材缩略图：course_rank/8 = 八段、class_rank/5 = A5、chunithm medal/4 = IV 勋章。
+- 素材：从 GitHub `Lxns-Network/maimai-prober-frontend`（main 分支 zip）提取 `public/assets/maimai/course_rank/0..23.webp`、`public/assets/maimai/class_rank/0..25.webp`、`public/assets/chunithm/class_emblem/base/1..6.webp`、`medal/1..6.webp`；用 Pillow 转 PNG 共 62 张（2,608,095 字节）放入 `src/FlexScoreboard.App/Assets/Rank/`。核对素材缩略图：course_rank/8 = 八段、class_rank/5 = A5、chunithm medal/4 = IV 勋章。
 - 实机 0.16.4：舞萌概览 UIA `Image "段位 八段"`、`Image "友人对战段位 A5"`，画面显示游戏原始橙金八段绶带与粉红 A5 奖章；中二概览显示游戏原 IV 勋章（base=0 省略底条），CLASS 段位标题仍保留；截图 `overview-board.jpg`、`chuni-overview-board.jpg`。
 - 包体积因 62 张 PNG 从 59.50MB 增至 62.12MB；Release 0 警告 0 错误；Core 57/57；后端 425/425。
 
@@ -389,12 +389,12 @@
 
 ## 0.14.0.0 增量验证（内置服务生命周期、托盘、关闭行为、开机自启）
 
-- **服务内置/启动**：`build.ps1` 先 `dotnet publish -r win-x64 --self-contained true -p:PublishSingleFile=true` 输出 `src/MaiBoard.App/Backend/MaiBoard.Backend.exe`，csproj 以 Content 打进 MSIX。`LocalBackendHost` 启动时检查健康；发现旧 PID 先终止，再以 `MAIBOARD_BACKEND_URL`、`LXNS_OAUTH_TOKEN_FILE=<LocalState>\oauth-tokens.bin`、`DOTNET_BUNDLE_EXTRACT_BASE_DIR=<LocalState>\backend-runtime` 启动内置 exe；健康响应新增 `pid`。将进程挂到 `CreateJobObject` + `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`；`AppWindow.Closing`/托盘退出同步 `Kill` 后端。
-- **登录态延续**：旧 `.tools/backend-run/oauth-tokens.bin` 复制到 `%LOCALAPPDATA%\Packages\MaiBoard.Prototype_swcyrv892x0jw\LocalState\oauth-tokens.bin`；`LocalBackendHost.MigrateLegacyToken` 还支持 `%LOCALAPPDATA%\MaiBoard\oauth-tokens.bin` 与 `MAIBOARD_LEGACY_TOKEN_FILE`。实测关闭全部后端后从开始菜单冷启动 0.14.0.0：应用自动拉起 `MaiBoard.Backend.exe`（PID 45620），`/health=ok`，`/api/oauth/status authenticated=True`，界面显示真实 `Ｎａｎ☆Ｑｉｎｇ / 14162`。
-- **关闭行为**：默认 `关闭应用`：点窗口 Close 后 `MaiBoard.exe` 与 `MaiBoard.Backend.exe` 均消失，`/health` 不可达。切到 `隐藏到托盘` 后点 Close：窗口 `IsWindowVisible=False`，两进程仍在、后端 `/health` 200；设置页截图 `settings-shell.jpg`。
-- **托盘**：原生 `TrayIcon` 创建隐藏窗口 `MaiBoardTrayWindow-<pid>`，Shell_NotifyIcon 图标出现在溢出窗口（UIA 名称 `Flex 查分板`）。右键菜单实拍 `tray-menu.png` 为 `个人主页 / 设置 / 退出`。实机：菜单选 `设置` 后窗口显示并到设置页；选 `个人主页` 后窗口显示并到概览；选 `退出` 后两进程均退出、后端不可达。
-- **开机自启**：manifest 增加 `uap5:StartupTask TaskId=MaiBoardStartup`（仅 `MaiBoard.exe`，Enabled=false）；SettingsPage 的 `开机自启` ToggleSwitch 经 `StartupTask.GetAsync/RequestEnableAsync/Disable`；实测 TogglePattern Off→On 后系统 StartupTask 注册表键 `...\AppModel\SystemAppData\MaiBoard.Prototype_swcyrv892x0jw\MaiBoardStartup` 出现，On→Off 归位；`HKCU\...\Run` 无 MaiBoard/服务项。
-- **防遗留**：仅 `Stop-Process -Force` 结束 `MaiBoard.exe`（模拟崩溃），等待 3 秒后 `MaiBoard.Backend.exe` 也被 Job Object 回收，`/health` 不可达；无孤立的服务进程。
+- **服务内置/启动**：`build.ps1` 先 `dotnet publish -r win-x64 --self-contained true -p:PublishSingleFile=true` 输出 `src/FlexScoreboard.App/Backend/FlexScoreboard.Backend.exe`，csproj 以 Content 打进 MSIX。`LocalBackendHost` 启动时检查健康；发现旧 PID 先终止，再以 `FLEXSCOREBOARD_BACKEND_URL`、`LXNS_OAUTH_TOKEN_FILE=<LocalState>\oauth-tokens.bin`、`DOTNET_BUNDLE_EXTRACT_BASE_DIR=<LocalState>\backend-runtime` 启动内置 exe；健康响应新增 `pid`。将进程挂到 `CreateJobObject` + `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`；`AppWindow.Closing`/托盘退出同步 `Kill` 后端。
+- **登录态延续**：旧 `.tools/backend-run/oauth-tokens.bin` 复制到 `%LOCALAPPDATA%\Packages\FlexScoreboard_swcyrv892x0jw\LocalState\oauth-tokens.bin`；`LocalBackendHost.MigrateLegacyToken` 还支持 `%LOCALAPPDATA%\FlexScoreboard\oauth-tokens.bin` 与 `FLEXSCOREBOARD_LEGACY_TOKEN_FILE`。实测关闭全部后端后从开始菜单冷启动 0.14.0.0：应用自动拉起 `FlexScoreboard.Backend.exe`（PID 45620），`/health=ok`，`/api/oauth/status authenticated=True`，界面显示真实 `Ｎａｎ☆Ｑｉｎｇ / 14162`。
+- **关闭行为**：默认 `关闭应用`：点窗口 Close 后 `FlexScoreboard.exe` 与 `FlexScoreboard.Backend.exe` 均消失，`/health` 不可达。切到 `隐藏到托盘` 后点 Close：窗口 `IsWindowVisible=False`，两进程仍在、后端 `/health` 200；设置页截图 `settings-shell.jpg`。
+- **托盘**：原生 `TrayIcon` 创建隐藏窗口 `FlexScoreboardTrayWindow-<pid>`，Shell_NotifyIcon 图标出现在溢出窗口（UIA 名称 `Flex 查分板`）。右键菜单实拍 `tray-menu.png` 为 `个人主页 / 设置 / 退出`。实机：菜单选 `设置` 后窗口显示并到设置页；选 `个人主页` 后窗口显示并到概览；选 `退出` 后两进程均退出、后端不可达。
+- **开机自启**：manifest 增加 `uap5:StartupTask TaskId=FlexScoreboardStartup`（仅 `FlexScoreboard.exe`，Enabled=false）；SettingsPage 的 `开机自启` ToggleSwitch 经 `StartupTask.GetAsync/RequestEnableAsync/Disable`；实测 TogglePattern Off→On 后系统 StartupTask 注册表键 `...\AppModel\SystemAppData\FlexScoreboard_swcyrv892x0jw\FlexScoreboardStartup` 出现，On→Off 归位；`HKCU\...\Run` 无 FlexScoreboard/服务项。
+- **防遗留**：仅 `Stop-Process -Force` 结束 `FlexScoreboard.exe`（模拟崩溃），等待 3 秒后 `FlexScoreboard.Backend.exe` 也被 Job Object 回收，`/health` 不可达；无孤立的服务进程。
 - **自动化**：Release 0 警告 0 错误；Core 57/57；后端 425/425。
 
 ## 0.13.2.0 增量验证（回退小组件图标误改 + unplated 任务栏图标）
@@ -406,7 +406,7 @@
 
 ## 0.13.1.0 增量验证（透明背景图标）
 
-- 核对：应用图标（AppMark/Square150/Square44/StoreLogo/LockScreen/B15_Icon）原本四角 alpha=0、透明底；小组件游戏图标 `Game_MaimaiDX.png`（蓝白圆环底）与 `Game_Chunithm.png`（黄蓝圆底）为纯色/彩色底。重新生成透明版本：舞萌白猫头像（无圆环底），中二企鹅（去除黄蓝圆底/背景）；删除未使用且带深色圆角方块底的 `Icon_MaiBoard_*.png`。
+- 核对：应用图标（AppMark/Square150/Square44/StoreLogo/LockScreen/B15_Icon）原本四角 alpha=0、透明底；小组件游戏图标 `Game_MaimaiDX.png`（蓝白圆环底）与 `Game_Chunithm.png`（黄蓝圆底）为纯色/彩色底。重新生成透明版本：舞萌白猫头像（无圆环底），中二企鹅（去除黄蓝圆底/背景）；删除未使用且带深色圆角方块底的 `Icon_FlexScoreboard_*.png`。
 - 像素核对：`Game_MaimaiDX.png` 64×64 alpha0=63.0% alpha255=37.0%，四角 alpha 全 0；`Game_Chunithm.png` 64×64 alpha0=55.4% alpha255=44.6%，四角 alpha 全 0；AppMark/Square150/Square44/StoreLogo/B15_Icon 四角 alpha 全 0。预览 `icons-transparent.jpg`。
 - 实机 0.13.1.0：主窗标题栏白猫透明显示；WidgetBoard 各卡片标题前猫/企鹅图标无圆形纯色底。截图 `widgets-transparent-icons.jpg`。
 - 自动化：Release 0 警告 0 错误；Core 57/57；后端 425/425。
@@ -414,7 +414,7 @@
 ## 0.13.0.0 增量验证（舞萌去阶级、移除最近游玩、名称回退）
 
 - **舞萌阶级**：`OverviewPage.xaml` 删除 `阶级` 卡片与 `ClassRankText/ClassRankSubtext`，只留 `段位`；`OverviewPage.xaml.cs` 删除 ClassRank 赋值；`WidgetCards.BuildProfile` 第一组改为 `段位 / 搭档觉醒`；`WidgetRegistry`/manifest 描述去掉阶级。中二 `CLASS 勋章` 保留。真实 UIA：舞萌概览含 `段位`、`段位 · Rank 8`，无 `阶级`；中二概览含 `CLASS 勋章`。截图 `overview-clean.jpg`、`chuni-overview-clean.jpg`、`widgets-clean.jpg`。
-- **最近游玩 API 核实**：使用真实 OAuth token 请求 `/api/v0/user/maimai/player/recents`、`/api/v0/user/chunithm/player/recents`（以及 recent/play_history/history 变体）全部 404；`/player/scores` 是各谱面最高分。按用户要求移除功能：删除 `RecentPage.xaml/.cs`、两游戏侧栏入口、`RenderRecent`、两游戏概览最近游玩卡片与 `OnOpenRecentClick`、设置页最近游玩卡片与滑块/NumberBox 代码、`MaiBoard_Recent`/`MaiBoard_ChuniRecent` 注册与 manifest 定义（16 个定义）；`ChuniListPage`/`FriendsPage` 去掉 recents 分支；`WidgetCards`/`ChuniWidgetCards` 的 `BuildRecent` 不再注册。
+- **最近游玩 API 核实**：使用真实 OAuth token 请求 `/api/v0/user/maimai/player/recents`、`/api/v0/user/chunithm/player/recents`（以及 recent/play_history/history 变体）全部 404；`/player/scores` 是各谱面最高分。按用户要求移除功能：删除 `RecentPage.xaml/.cs`、两游戏侧栏入口、`RenderRecent`、两游戏概览最近游玩卡片与 `OnOpenRecentClick`、设置页最近游玩卡片与滑块/NumberBox 代码、`FlexScoreboard_Recent`/`FlexScoreboard_ChuniRecent` 注册与 manifest 定义（16 个定义）；`ChuniListPage`/`FriendsPage` 去掉 recents 分支；`WidgetCards`/`ChuniWidgetCards` 的 `BuildRecent` 不再注册。
 - **OAuth 快照**：`OAuthMaimaiSnapshotBuilder`/`OAuthChuniSnapshotBuilder` 不再由最高分推导 `Recents`（始终空列表），警告文案改为 `全部成绩暂未同步，AP 与 FC 可能不完整` / `全部成绩暂未同步，AJ/FC 统计仅包含已同步成绩`；`ChooseFeaturedChart` 改选 Best 15[0]/Best 30[0]（回退 Best35/New20），单曲聚焦标签改「最高分曲目」。真实刷新后 `widget-state.json`：`mai recents=0 recentsTotal=0`、`chuni recents=0 recentsTotal=0`；featured 为 Best15[0] / Best30[0]。
 - **真实 WidgetBoard**：安装后无「最近游玩」小组件；舞萌玩家名片只显示 `段位 / 搭档觉醒`，无阶级；中二名片仍有 `CLASS 勋章`；单曲聚焦显示 `最高分曲目`。截图 `widgets-clean.jpg`。
 - **名称回退**：`AppBrand.Name` = `Flex 查分板` / `Flex Scoreboard`；双语 resw 与 manifest ms-resource 更新；`Get-StartApps` 显示 `Flex 查分板`；标题栏/设置页 UIA 显示 `Flex 查分板`、`v0.13`；resources.pri 含 `Flex 查分板` / `Flex Scoreboard`。截图 `settings.jpg`。
@@ -478,9 +478,9 @@
 
 ## 0.9.0.0 增量验证（更名 Flex 查分板 + 真实 OAuth 联调）
 
-- **更名**：`Package.appxmanifest` 的 Properties/Application DisplayName、主窗标题栏与 `Window.Title`、设置页、`WidgetRegistry`/manifest 小组件 DisplayName、B15/其他卡片页脚与未登录占位卡统一为 **Flex 查分板**；包名、可执行文件名、`MaiBoard_*` Definition Id、命名空间保持技术兼容。Release 构建 0 警告 0 错误。
+- **更名**：`Package.appxmanifest` 的 Properties/Application DisplayName、主窗标题栏与 `Window.Title`、设置页、`WidgetRegistry`/manifest 小组件 DisplayName、B15/其他卡片页脚与未登录占位卡统一为 **Flex 查分板**；包名、可执行文件名、`FlexScoreboard_*` Definition Id、命名空间保持技术兼容。Release 构建 0 警告 0 错误。
 - **配置**：`C:\secrets\lxns-oauth.txt`（`应用 ID`/`应用密钥`/授权链接文本）→ `C:\secrets\lxns-oauth.json`（JSON，`icacls` 仅当前用户读取；原 txt 删除；未输出 secret）。后端 `configured=true`，默认 scope `read_player read_user_profile openid profile`。真实授权页确认应用名为「Flex 查分板」，权限为读取玩家数据/读取用户信息/验证用户身份/读取基本资料，无写入/无个人 API 密钥/无邮箱。
-- **真实 OAuth 端到端**：通过 App「登录lxns账号」打开真实授权页并点击「授权应用」；首次回调 token 交换与 `/user/profile` 200 成功但本机受限启动上下文写 `%LOCALAPPDATA%\MaiBoard` / `C:\secrets` 均 `UnauthorizedAccessException(CreateFile)` → 登录态保存失败。给 `OAuthTokenStore` 加默认路径失败时回退到后端工作目录 `oauth-tokens.bin`（仍 DPAPI 加密，工作目录 `.tools/backend-run`，仅本地开发会话；正常用户环境优先 LocalAppData），重建后端并重新走真实授权：回调成功、`authenticated=true`、用户 `NanQing233`；`POST /api/oauth/refresh` 实测成功（refresh 轮换），后端重启后仍从加密文件恢复登录。
+- **真实 OAuth 端到端**：通过 App「登录lxns账号」打开真实授权页并点击「授权应用」；首次回调 token 交换与 `/user/profile` 200 成功但本机受限启动上下文写 `%LOCALAPPDATA%\FlexScoreboard` / `C:\secrets` 均 `UnauthorizedAccessException(CreateFile)` → 登录态保存失败。给 `OAuthTokenStore` 加默认路径失败时回退到后端工作目录 `oauth-tokens.bin`（仍 DPAPI 加密，工作目录 `.tools/backend-run`，仅本地开发会话；正常用户环境优先 LocalAppData），重建后端并重新走真实授权：回调成功、`authenticated=true`、用户 `NanQing233`；`POST /api/oauth/refresh` 实测成功（refresh 轮换），后端重启后仍从加密文件恢复登录。
 - **真实数据**：主窗显示真实玩家 `Ｎａｎ☆Ｑｉｎｇ / 14162`（舞萌）与 `Ｎａｎ☆Ｑｉｎｇ / 15.15`（中二），18 张小组件 `isSampleData=false, isLoggedOut=false`。全部成绩页真实读取 1,026 条（AP+ 3 / AP 7 / FC 266 / 最高 Rating 306）；收藏品页真实 4 件称号；中二快照 Best30 30 / New20 20 / Selection 10 / Recents 50 / ScoresTotal 508。截图 [flex-real-overview.jpg](screenshots/flex-real-overview.jpg)、[flex-real-account.jpg](screenshots/flex-real-account.jpg)。
 - **真实接口限制**：`/api/v0/user/friends` 真实 OAuth 返回 404；`GetFriendsAsync` 改为把 NotFound 映射为空列表（不再 502），好友页显示「共 0 位 / 暂无好友排行记录」；真实好友列表/排行目前不可用，需lxns确认 OAuth 是否开放好友接口。其余 OAuth 端点（player/bests/scores/heatmap/history/collections）真实成功。
 - **自动化**：Release 0 警告 0 错误；Core 57/57；后端 425/425。旧 UI/同步脚本仍未更新。
@@ -493,7 +493,7 @@
 
 ## 0.8.1.0 增量验证（未登录状态不再显示示例值）
 
-- **改动**：主窗启动先查 OAuth 状态；未登录时侧栏「未登录」+ RATING「——」、菜单仅「登录/设置」、内容区为账号登录页；退出登录调用 `App.HandleLoggedOutAsync` → 主窗回未登录态并把两份小组件状态写为 `IsLoggedOut=true` 的占位（`未登录`、无成绩/无评分），`UpdateWidget` 刷新所有固定小组件；状态文件缺失回退未登录占位而非示例；`B15WidgetCard` 与 `WidgetRegistry` 对 `IsLoggedOut` 返回中性「未登录」卡；已登录但某游戏未绑定显示「未绑定」+「——」与提示页。示例数据仅在显式 `MAIBOARD_SAMPLE_MODE=1` 调试或测试工厂中存在，正常启动不加载、不发布示例。
+- **改动**：主窗启动先查 OAuth 状态；未登录时侧栏「未登录」+ RATING「——」、菜单仅「登录/设置」、内容区为账号登录页；退出登录调用 `App.HandleLoggedOutAsync` → 主窗回未登录态并把两份小组件状态写为 `IsLoggedOut=true` 的占位（`未登录`、无成绩/无评分），`UpdateWidget` 刷新所有固定小组件；状态文件缺失回退未登录占位而非示例；`B15WidgetCard` 与 `WidgetRegistry` 对 `IsLoggedOut` 返回中性「未登录」卡；已登录但某游戏未绑定显示「未绑定」+「——」与提示页。示例数据仅在显式 `FLEXSCOREBOARD_SAMPLE_MODE=1` 调试或测试工厂中存在，正常启动不加载、不发布示例。
 - **自动化**：Release 0 警告 0 错误；Core **57/57**（新增 `LoggedOutStateTests` 3 项：两游戏占位无示例值、JSON 往返保留 `isLoggedOut` 且旧状态缺省 false）；后端 425/425；卡片探针 **18 定义 / 946 次分页构建 / 20435 项检查全过**（新增 18 定义 × 3 尺寸未登录卡含「未登录」且无示例玩家/示例行/示例评分；`B15WidgetCard.Build` 直接入口与缺失状态文件回退均为未登录；变异：让 `CreateLoggedOut` 返回 sample 或恢复缺失回退 sample 时新增断言失败，还原通过）。
 - **实机 0.8.1.0（后台 UIA/截图）**：
   1. 未配置 OAuth 启动：侧栏「未登录 / RATING ——」，菜单仅「登录」「设置」，内容为连接账号页；`widget-state.json`/`chuni-widget-state.json` 为 `playerName=未登录, rating=0, isSampleData=false, isLoggedOut=true, best15/best30 空`；`widget-host.log` 全部 18 张 `MainApp UpdateWidget ok ... mode=logged_out`。截图 [loggedout-account.jpg](screenshots/loggedout-account.jpg)。
@@ -544,12 +544,12 @@
 
 | 项目 | 值 |
 |---|---|
-| 最终 MSIX | `artifacts/msix/MaiBoard.Prototype_0.20.2.24_x64.msix` |
+| 最终 MSIX | `artifacts/msix/FlexScoreboard_0.20.2.24_x64.msix` |
 | 显示名 / 版本 | Flex 查分板（英文 Flex Scoreboard） / `0.20.2.24` |
 | 大小 | 62,169,298 字节 |
 | SHA-256 | `88EACE1C170A0E818FECC16AA010738A079D2D22D919EF0C3BDAF6992A796B85` |
-| 签名 | `CN=MaiBoard Dev`，指纹 `B926FFEDFD7BD3071784BD56AAF171C0B02FB22D`，开发自签证书 |
-| 已安装身份 | `MaiBoard.Prototype_0.20.2.24_x64__swcyrv892x0jw`，`Status=Ok` |
+| 签名 | `CN=FlexScoreboard Dev`，指纹 `B926FFEDFD7BD3071784BD56AAF171C0B02FB22D`，开发自签证书 |
+| 已安装身份 | `FlexScoreboard_0.20.2.24_x64__swcyrv892x0jw`，`Status=Ok` |
 | 已挂载小组件 | 18 张（舞萌 9 + 中二 9）；ChuniTrend 当前 small，其余 medium |
 | 后端 | `http://127.0.0.1:5188`，仅回环 |
 
@@ -586,8 +586,8 @@
 - 真机实测：Windows Widgets Board 对 Adaptive Card `Container.maxHeight` 不显示滚动条、鼠标滚轮也不滚动；因此改为 `Action.Execute` 翻页按钮。
 - Provider：`_scrollPages`/`ScrollPages` 按 widgetId 记录页；`OnActionInvoked` 解析 `scroll:up` / `scroll:down`，重建模板并 `UpdateWidget(..., page=N)`；`OnWidgetContextChanged` 重置页 0；`RefreshAll` 保留当前页。
 - 按钮：多页卡片根 `actions` 两个按钮，标题 `▲ x/y` / `▼ x/y`；首末页对应按钮 `isEnabled:false`；单页无 actions。Footer 始终显示。
-- medium 实测：0.5.2 点击 AP/FC 的 `▼ 下翻` → `OnActionInvoked 2f475581-... verb=scroll:down`、`UpdateWidget ok ... def=MaiBoard_ApFc size=medium page=1`；0.5.3/0.5.4 点击 Chuni AJ/FC `▼ 2/7` → `def=MaiBoard_ChuniAjFc size=medium page=1`。
-- **small 实测（最终 0.5.4.0）**：ChuniTrend 卡片物理 495×241；截图 [screenshots/widgets-chunithm-final.jpg](screenshots/widgets-chunithm-final.jpg) 底部中间可见 Header `RATING TREND 15.15`、当前行 `12-19 15.14 起点`、Footer、按钮 `▲ 1/7` `▼ 2/7`。UIA 按钮 rect 在卡片内（约 2832,1800），点击后日志 `OnActionInvoked 671e19eb-... verb=scroll:down` → `UpdateWidget ok 671e19eb-... def=MaiBoard_ChuniTrend size=small page=1`；UIA 卡片文本变为 `12-19`、`14.12`、`+0.14`、`▲ 2/7`、`▼ 3/7`。
+- medium 实测：0.5.2 点击 AP/FC 的 `▼ 下翻` → `OnActionInvoked 2f475581-... verb=scroll:down`、`UpdateWidget ok ... def=FlexScoreboard_ApFc size=medium page=1`；0.5.3/0.5.4 点击 Chuni AJ/FC `▼ 2/7` → `def=FlexScoreboard_ChuniAjFc size=medium page=1`。
+- **small 实测（最终 0.5.4.0）**：ChuniTrend 卡片物理 495×241；截图 [screenshots/widgets-chunithm-final.jpg](screenshots/widgets-chunithm-final.jpg) 底部中间可见 Header `RATING TREND 15.15`、当前行 `12-19 15.14 起点`、Footer、按钮 `▲ 1/7` `▼ 2/7`。UIA 按钮 rect 在卡片内（约 2832,1800），点击后日志 `OnActionInvoked 671e19eb-... verb=scroll:down` → `UpdateWidget ok 671e19eb-... def=FlexScoreboard_ChuniTrend size=small page=1`；UIA 卡片文本变为 `12-19`、`14.12`、`+0.14`、`▲ 2/7`、`▼ 3/7`。
 - small 紧凑规则：所有 small Header 只留标题+值；列表/Recent 每页 1 行；Trend/Heatmap 只留当前 1 行；Profile 32px 头像+昵称/称号+1 组字段；Song 单曲行+1 条历史；AP/FC 与 AJ/FC 只留统计；Footer+按钮保留。medium/large 保持完整布局。
 - 分页行数：列表 small 1 / medium 3 / large 7；Recent 1/3/5；Trend/Heatmap 1/3/6；Song 历史与曲目明细 1/1/3；Profile small 1 组、medium/large 2 组。
 - 探针：`definitions=18 baseVariants=108 fullVariants=27 pageBuilds=946 checks=20216`，`ALL CARD JSON OK`。
@@ -624,7 +624,7 @@
 
 - 用户原图 139×185 RGBA，四角 alpha=0；已重新生成全部图标资源，去掉之前加的奶油渐变底/圆角底：
   - `AppMark.png` 64×64、`Square150x150Logo.scale-200.png` 300×300、`Square44x44Logo.scale-200.png` 88×88、`Square44x44Logo.targetsize-24_altform-unplated.png` 24×24、`StoreLogo.png` 50×50、`LockScreenLogo.scale-200.png` 48×48、`ProviderAssets/B15_Icon.png` 64×64：透明底，角色/头像直接显示（小图用面部裁切）。
-  - `Wide310x150Logo.scale-200.png` 620×300、`SplashScreen.scale-200.png` 1240×600：透明底 + 角色 + 浅色描边文字 `MaiBoard` / `舞萌 DX · 中二节奏`（不再有暖色背景）。
+  - `Wide310x150Logo.scale-200.png` 620×300、`SplashScreen.scale-200.png` 1240×600：透明底 + 角色 + 浅色描边文字 `FlexScoreboard` / `舞萌 DX · 中二节奏`（不再有暖色背景）。
 - 实测生成后四角 alpha：Square150/Wide/Splash/24 为 0；面部裁切图角落仅有原贴纸边缘残余 alpha（≤9/255），无底色块。
 - 预览：[screenshots/app-icon.png](screenshots/app-icon.png)。
 
@@ -639,7 +639,7 @@
 
 - 密钥仅由后端从 `C:\secrets\lxns-developer.key` 读取；客户端/日志/状态/截图/安装包不含密钥；后端日志不记好友码/QQ/请求路径/上游正文。
 - 旧密钥泄漏已轮换；当前文件为轮换后新密钥。
-- 最终 `artifacts/msix` 仅保留 `MaiBoard.Prototype_0.5.4.0_x64.msix`、`MaiBoard.Dev.cer`、`SHA256SUMS.txt`；无旧版本/`stage`；`src/tests/backend` 的 `bin/obj` 已清理。
+- 最终 `artifacts/msix` 仅保留 `FlexScoreboard_0.5.4.0_x64.msix`、`FlexScoreboard.Dev.cer`、`SHA256SUMS.txt`；无旧版本/`stage`；`src/tests/backend` 的 `bin/obj` 已清理。
 - `.tools/` 为本地工具目录（dotnet、backend-run、user-assets、shots、card-probe 等），不纳入交付；`backend-run` 运行最新后端（含 TrophyColor 映射）。
 
 ## 6. 未验证项与已知限制

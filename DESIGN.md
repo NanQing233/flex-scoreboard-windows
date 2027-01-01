@@ -1,4 +1,4 @@
-# MaiBoard 设计规则
+# Flex Scoreboard 设计规则
 
 ## 成绩卡片（Best 15/35、AP/FC、中二 Best 30/New 20/AJ/FC）
 

@@ -1,0 +1,475 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap3 uap5 rescap">
+
+  <Identity
+    Name="FlexScoreboard"
+    Publisher="CN=NanQing"
+        Version="1.0.1.0" />
+
+  <Properties>
+    <DisplayName>ms-resource:AppDisplayName</DisplayName>
+    <PublisherDisplayName>NanQing</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26300.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26300.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App"
+      Executable="$targetnametoken$.exe"
+      EntryPoint="$targetentrypoint$">
+      <uap:VisualElements
+        DisplayName="ms-resource:AppDisplayName"
+        Description="ms-resource:AppDescription"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <uap5:Extension Category="windows.startupTask" Executable="FlexScoreboard.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:StartupTask TaskId="FlexScoreboardStartup" Enabled="false" DisplayName="Flex 查分板" />
+        </uap5:Extension>
+        <!-- The same full-trust executable handles the headless COM widget provider via its switch. -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="FlexScoreboard.exe" Arguments="-RegisterProcessAsComServer" DisplayName="Flex Scoreboard Widget Provider">
+              <com:Class Id="9a7c0b2e-5f47-4d8b-a6e1-2c4f7b15a001" DisplayName="Flex Scoreboard Widget Provider" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+        <uap3:Extension Category="windows.appExtension">
+          <uap3:AppExtension Name="com.microsoft.windows.widgets" DisplayName="Flex 查分板" Id="FlexScoreboard.Widget" PublicFolder="Public">
+            <uap3:Properties>
+              <WidgetProvider>
+                <ProviderIcons>
+                  <Icon Path="ProviderAssets\B15_Icon.png" />
+                </ProviderIcons>
+                <Activation>
+                  <CreateInstance ClassId="9a7c0b2e-5f47-4d8b-a6e1-2c4f7b15a001" />
+                </Activation>
+                <Definitions>
+                  <Definition Id="FlexScoreboard_B15"
+        DisplayName="Flex 查分板 · 舞萌 DX Best 15"
+                              Description="当前玩家的 Best 15 摘要、真实曲绘与 Rating 合计。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons>
+                        <Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" />
+                      </Icons>
+                      <Screenshots>
+                        <Screenshot Path="ProviderAssets\Previews\FlexScoreboard_B15.png" DisplayAltText="Flex 查分板 Best 15 小组件" />
+                      </Screenshots>
+                      <DarkMode />
+                      <LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_Profile"
+        DisplayName="Flex 查分板 · 舞萌 DX 玩家名片"
+                              Description="头像、昵称、DX Rating、段位、称号与搭档觉醒数。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_Profile.png" DisplayAltText="Flex 查分板 玩家名片小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_B35"
+        DisplayName="Flex 查分板 · 舞萌 DX Best 35"
+                              Description="旧版本标准谱面 Best 35 摘要、真实曲绘与 Rating 合计。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_B35.png" DisplayAltText="Flex 查分板 Best 35 小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ApFc"
+        DisplayName="Flex 查分板 · 舞萌 DX AP / FC"
+                              Description="AP、AP+、FC 与 FC+ 的缓存成就统计。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ApFc.png" DisplayAltText="Flex 查分板 AP / FC 小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_Selection"
+        DisplayName="Flex 查分板 · 舞萌 DX Selection 10"
+                              Description="当前版本与旧版本的 Selection 10 候选谱面摘要。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_Selection.png" DisplayAltText="Flex 查分板 Selection 10 小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_Trend"
+        DisplayName="Flex 查分板 · 舞萌 DX Rating 趋势"
+                              Description="按日期查看 DX Rating 变化与最近记录点。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_Trend.png" DisplayAltText="Flex 查分板 Rating 趋势小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_Heatmap"
+        DisplayName="Flex 查分板 · 舞萌 DX 上传热力"
+                              Description="成绩上传活跃日历与统计。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_Heatmap.png" DisplayAltText="Flex 查分板 上传热力小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_Song"
+        DisplayName="Flex 查分板 · 舞萌 DX 单曲聚焦"
+                              Description="聚焦曲目的当前成绩与上传历史变化。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_Song.png" DisplayAltText="Flex 查分板 单曲聚焦小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniProfile"
+                              DisplayName="Flex 查分板 · 中二节奏 玩家名片"
+                              Description="中二节奏：头像、昵称、Rating、等级、CLASS 段位 / 勋章、OVER POWER 与称号。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniProfile.png" DisplayAltText="Flex 查分板 中二节奏玩家名片小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniB30"
+                              DisplayName="Flex 查分板 · 中二节奏 Best 30"
+                              Description="中二节奏：旧版本 Best 30 摘要、评分与真实曲绘。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniB30.png" DisplayAltText="Flex 查分板 中二节奏 Best 30 小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniNew20"
+                              DisplayName="Flex 查分板 · 中二节奏 New 20"
+                              Description="中二节奏：当前版本 New 20 摘要、评分与真实曲绘。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniNew20.png" DisplayAltText="Flex 查分板 中二节奏 New 20 小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniAjFc"
+                              DisplayName="Flex 查分板 · 中二节奏 AJ / FC"
+                              Description="中二节奏：AJC、ALL JUSTICE、FC 与 FULL CHAIN 成就统计。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniAjFc.png" DisplayAltText="Flex 查分板 中二节奏 AJ / FC 小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniSelection"
+                              DisplayName="Flex 查分板 · 中二节奏 Selection 10"
+                              Description="中二节奏：候选评分对象曲 Selection 10。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniSelection.png" DisplayAltText="Flex 查分板 中二节奏 Selection 10 小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniTrend"
+                              DisplayName="Flex 查分板 · 中二节奏 Rating 趋势"
+                              Description="中二节奏：按日期查看 Rating 变化与最近记录点。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniTrend.png" DisplayAltText="Flex 查分板 中二节奏 Rating 趋势小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniHeatmap"
+                              DisplayName="Flex 查分板 · 中二节奏 上传热力"
+                              Description="中二节奏：成绩上传活跃统计。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniHeatmap.png" DisplayAltText="Flex 查分板 中二节奏上传热力小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniSong"
+                              DisplayName="Flex 查分板 · 中二节奏 单曲聚焦"
+                              Description="中二节奏：聚焦曲目的当前成绩与上传历史变化。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniSong.png" DisplayAltText="Flex 查分板 中二节奏单曲聚焦小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_Overview"
+        DisplayName="Flex 查分板 · 舞萌 DX 概览"
+                              Description="舞萌DX：Rating、Best 15 / Best 35 与 AP / FC 成就摘要。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_Overview.png" DisplayAltText="Flex 查分板 概览小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_AllScores"
+        DisplayName="Flex 查分板 · 舞萌 DX 全部成绩"
+                              Description="舞萌DX：Best 15 / Best 35 已收录曲目列表。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_AllScores.png" DisplayAltText="Flex 查分板 全部成绩小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_Ap"
+        DisplayName="Flex 查分板 · 舞萌 DX AP 谱面"
+                              Description="舞萌DX：AP / AP+ 谱面列表与成就统计。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_Ap.png" DisplayAltText="Flex 查分板 AP 谱面小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_Fc"
+        DisplayName="Flex 查分板 · 舞萌 DX FC 谱面"
+                              Description="舞萌DX：FC / FC+ 谱面列表与成就统计。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_Fc.png" DisplayAltText="Flex 查分板 FC 谱面小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_Collections"
+        DisplayName="Flex 查分板 · 舞萌 DX 收藏品"
+                              Description="舞萌DX：称号、头像、姓名框与背景收藏品说明。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_MaimaiDX.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_Collections.png" DisplayAltText="Flex 查分板 收藏品小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniOverview"
+                              DisplayName="Flex 查分板 · 中二节奏 概览"
+                              Description="中二节奏：Rating、Best 30 / New 20 与 AJ / FC 成就摘要。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniOverview.png" DisplayAltText="Flex 查分板 中二节奏概览小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniAllScores"
+                              DisplayName="Flex 查分板 · 中二节奏 全部成绩"
+                              Description="中二节奏：Best 30 / New 20 / Selection 已收录曲目列表。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniAllScores.png" DisplayAltText="Flex 查分板 中二节奏全部成绩小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniAj"
+                              DisplayName="Flex 查分板 · 中二节奏 AJ 谱面"
+                              Description="中二节奏：ALL JUSTICE / ALL JUSTICE CRITICAL 谱面列表。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniAj.png" DisplayAltText="Flex 查分板 中二节奏 AJ 谱面小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniFc"
+                              DisplayName="Flex 查分板 · 中二节奏 FC 谱面"
+                              Description="中二节奏：FULL COMBO 谱面列表与 FULL CHAIN 统计。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniFc.png" DisplayAltText="Flex 查分板 中二节奏 FC 谱面小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                  <Definition Id="FlexScoreboard_ChuniCollections"
+                              DisplayName="Flex 查分板 · 中二节奏 收藏品"
+                              Description="中二节奏：称号、头像、姓名框与背景收藏品说明。"
+                              AllowMultiple="true">
+                    <Capabilities>
+                      <Capability><Size Name="small" /></Capability>
+                      <Capability><Size Name="medium" /></Capability>
+                      <Capability><Size Name="large" /></Capability>
+                    </Capabilities>
+                    <ThemeResources>
+                      <Icons><Icon Path="ProviderAssets\Widgets\Game_Chunithm.png" /></Icons>
+                      <Screenshots><Screenshot Path="ProviderAssets\Previews\FlexScoreboard_ChuniCollections.png" DisplayAltText="Flex 查分板 中二节奏收藏品小组件" /></Screenshots>
+                      <DarkMode /><LightMode />
+                    </ThemeResources>
+                  </Definition>
+                </Definitions>
+              </WidgetProvider>
+            </uap3:Properties>
+          </uap3:AppExtension>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

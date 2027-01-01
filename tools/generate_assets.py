@@ -295,15 +295,8 @@ def main() -> None:
     draw_wide(1240, 600, compact=True).save(ASSETS / "SplashScreen.scale-200.png", optimize=True)
 
     draw_mark(64, transparent=False).save(PROVIDER_ASSETS / "B15_Icon.png", optimize=True)
-    # This placeholder is replaced by a capture from the real Windows widget when available.
-    if not (PROVIDER_ASSETS / "B15_Screenshot.png").exists():
-        shot = Image.new("RGBA", (620, 300), (27, 31, 43, 255))
-        d = ImageDraw.Draw(shot)
-        mark = draw_mark(62)
-        shot.alpha_composite(mark, (32, 30))
-        d.text((110, 36), "MaiBoard · Best 15", font=ImageFont.truetype(FONT_LATIN, 32), fill=(247, 249, 255, 255))
-        d.text((110, 82), "Windows 小组件离线原型（真实面板截图待替换）", font=ImageFont.truetype(FONT_CJK, 18), fill=(177, 188, 204, 255))
-        shot.convert("RGB").save(PROVIDER_ASSETS / "B15_Screenshot.png", optimize=True)
+    # Widget picker previews are real captures of each rendered widget, kept in
+    # ProviderAssets/Previews and referenced per widget by Package.appxmanifest.
 
 
 if __name__ == "__main__":

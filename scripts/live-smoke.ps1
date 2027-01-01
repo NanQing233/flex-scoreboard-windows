@@ -16,10 +16,10 @@ function Write-Check([string]$message, [bool]$ok) {
 }
 
 function Get-AppProcess {
-    $proc = Get-Process -Name MaiBoard -ErrorAction SilentlyContinue |
+    $proc = Get-Process -Name FlexScoreboard -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } |
         Select-Object -First 1
-    if (-not $proc) { throw 'MaiBoard main window was not found.' }
+    if (-not $proc) { throw 'FlexScoreboard main window was not found.' }
     return $proc
 }
 
@@ -109,14 +109,14 @@ try {
     Write-Check "本地后端健康检查 -> $($health.status)" ($health.status -eq 'ok')
 
     # Restart the main app so it begins in the sample mode.
-    Get-Process -Name MaiBoard -ErrorAction SilentlyContinue |
+    Get-Process -Name FlexScoreboard -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } |
         Stop-Process -Force
     Start-Sleep -Milliseconds 800
-    $pkg = Get-AppxPackage 'MaiBoard.Prototype'
+    $pkg = Get-AppxPackage 'FlexScoreboard'
     Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
     $script:Proc = Wait-Until { Get-AppProcess } 10000
-    if (-not $script:Proc) { throw 'MaiBoard did not launch.' }
+    if (-not $script:Proc) { throw 'FlexScoreboard did not launch.' }
     $script:Root = [System.Windows.Automation.AutomationElement]::FromHandle($script:Proc.MainWindowHandle)
     Start-Sleep -Seconds 2
 

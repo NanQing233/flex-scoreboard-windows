@@ -1,0 +1,8 @@
+<Page
+    x:Class="FlexScoreboard.Pages.ChuniListPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:FlexScoreboard.Controls"
+    Background="Transparent">
+    <controls:CollectionBoard x:Name="Board" />
+</Page>

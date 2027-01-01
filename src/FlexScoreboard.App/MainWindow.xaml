@@ -1,0 +1,120 @@
+<Window
+    x:Class="FlexScoreboard.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid x:Name="Root">
+        <Grid.Style>
+            <Style TargetType="Grid">
+                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
+            </Style>
+        </Grid.Style>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="AppTitleBar" Grid.Row="0" Background="Transparent" Padding="18,0,150,0">
+            <StackPanel x:Name="TitleBrandPanel" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Image Width="22" Height="22">
+                    <Image.Source>
+                        <SvgImageSource UriSource="ms-appx:///Assets/AppMark.svg" RasterizePixelHeight="512" />
+                    </Image.Source>
+                </Image>
+                <TextBlock x:Name="AppTitleText" Text="Flex 查分板" FontSize="13" FontWeight="SemiBold"
+                           Foreground="{ThemeResource AppTextPrimaryBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+
+        <NavigationView
+            x:Name="Nav"
+            Grid.Row="1"
+            PaneDisplayMode="Left"
+            IsPaneOpen="True"
+            IsPaneToggleButtonVisible="False"
+            OpenPaneLength="216"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="True"
+            AlwaysShowHeader="False"
+            Background="Transparent"
+            SelectionChanged="OnNavSelectionChanged"
+            ItemInvoked="OnNavItemInvoked">
+            <NavigationView.Resources>
+                <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#FFFF8A4C" />
+                <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+                <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+            </NavigationView.Resources>
+
+            <NavigationView.PaneHeader>
+                <StackPanel Margin="8,12,8,10" Spacing="8">
+                    <Button x:Name="PlayerCardButton" Click="OnPlayerCardClick"
+                            Background="Transparent" BorderThickness="0" Padding="0"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            AutomationProperties.Name="打开用户与凭据页面">
+                        <Button.ContextFlyout>
+                            <MenuFlyout x:Name="AccountMenu" Opening="OnAccountMenuOpening" />
+                        </Button.ContextFlyout>
+                        <Border x:Name="PlayerCardSurface" Padding="10" CornerRadius="14"
+                                Background="Transparent">
+                            <Grid ColumnSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="44" Height="44" CornerRadius="12" Background="{ThemeResource AppAccentSoftBrush}">
+                                    <Image x:Name="PaneAvatar" Width="44" Height="44" Stretch="UniformToFill"
+                                           AutomationProperties.Name="当前玩家头像" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                    <TextBlock x:Name="PaneName" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{ThemeResource AppTextPrimaryBrush}" MaxLines="1"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <StackPanel x:Name="PaneRatingPanel" Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Text="RATING" FontSize="9" CharacterSpacing="90"
+                                                   Foreground="{ThemeResource AppTextTertiaryBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="PaneRating" FontSize="13" FontWeight="Bold"
+                                                   Foreground="{ThemeResource AppAccentTextBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Button>
+
+                    <Border x:Name="GameSwitchSurface" Background="{ThemeResource AppSubtleFillBrush}"
+                            CornerRadius="12" Padding="4">
+                        <Grid ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <!-- Inner radius is the track radius minus its padding, so both chips
+                                 share the same curve as the outer capsule. -->
+                            <Button x:Name="MaimaiGameButton" Grid.Column="0" Content="舞萌 DX" Tag="maimai"
+                                    Click="OnGameSwitchClick" HorizontalAlignment="Stretch" Padding="4,6"
+                                    Background="Transparent" BorderThickness="0" CornerRadius="8" FontSize="12"
+                                    AutomationProperties.Name="切换到舞萌 DX" />
+                            <Button x:Name="ChuniGameButton" Grid.Column="1" Content="中二节奏" Tag="chunithm"
+                                    Click="OnGameSwitchClick" HorizontalAlignment="Stretch" Padding="4,6"
+                                    Background="Transparent" BorderThickness="0" CornerRadius="8" FontSize="12"
+                                    AutomationProperties.Name="切换到中二节奏" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </NavigationView.PaneHeader>
+
+            <Frame x:Name="ContentFrame" />
+        </NavigationView>
+
+        <!-- Extended native-style splash: covers the shell until the local service and first
+             OAuth snapshot are ready, so startup never flashes account/overview states. -->
+        <Grid x:Name="StartupSplash" Grid.RowSpan="2" Background="Transparent">
+            <Image Width="160" Height="160"
+                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                   AutomationProperties.Name="正在加载 Flex 查分板">
+                <Image.Source>
+                    <SvgImageSource UriSource="ms-appx:///Assets/AppMark.svg" RasterizePixelHeight="1024" />
+                </Image.Source>
+            </Image>
+        </Grid>
+    </Grid>
+</Window>

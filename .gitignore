@@ -3,7 +3,7 @@ obj/
 .vs/
 *.user
 artifacts/
-src/MaiBoard.App/Backend/
+src/FlexScoreboard.App/Backend/
 .graphflow/
 .tools/
 *.pdb

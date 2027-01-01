@@ -17,7 +17,7 @@ public static class WidgetSyncWin32 {
 
 $script:Passed = 0
 $script:Failed = 0
-$script:Defs = @('MaiBoard_B15','MaiBoard_Profile','MaiBoard_B35','MaiBoard_Recent','MaiBoard_ApFc','MaiBoard_Selection','MaiBoard_Trend','MaiBoard_Heatmap','MaiBoard_Song')
+$script:Defs = @('FlexScoreboard_B15','FlexScoreboard_Profile','FlexScoreboard_B35','FlexScoreboard_Recent','FlexScoreboard_ApFc','FlexScoreboard_Selection','FlexScoreboard_Trend','FlexScoreboard_Heatmap','FlexScoreboard_Song')
 
 function Write-Check([string]$message, [bool]$ok) {
     if ($ok) { $script:Passed++; Write-Host "PASS  $message" }
@@ -75,14 +75,14 @@ function Wait-Until([scriptblock]$condition, [int]$timeoutMs = 6000) {
 }
 
 function Get-MainWindow {
-    return Get-Process -Name MaiBoard -ErrorAction SilentlyContinue |
+    return Get-Process -Name FlexScoreboard -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } |
         Select-Object -First 1
 }
 
 function Get-MainRoot {
     $proc = Wait-Until { Get-MainWindow } 10000
-    if (-not $proc) { throw 'MaiBoard main window was not found.' }
+    if (-not $proc) { throw 'FlexScoreboard main window was not found.' }
     return [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
 }
 
@@ -137,7 +137,7 @@ function Show-WidgetBoard {
 }
 
 function Get-LocalState {
-    $pkg = Get-AppxPackage 'MaiBoard.Prototype'
+    $pkg = Get-AppxPackage 'FlexScoreboard'
     return Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalState"
 }
 
@@ -232,11 +232,11 @@ try {
     $snapshot = Invoke-RestMethod -Uri "$BackendUrl/api/player/snapshot" -Method Post -ContentType 'application/json' -Body $request -TimeoutSec 60
     Write-Check '后端返回真实玩家快照（含 Selection / 趋势 / 热力 / 单曲历史）' ([bool]$snapshot.player.name)
 
-    Get-Process -Name MaiBoard -ErrorAction SilentlyContinue |
+    Get-Process -Name FlexScoreboard -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } |
         Stop-Process -Force
     Start-Sleep -Milliseconds 800
-    $pkg = Get-AppxPackage 'MaiBoard.Prototype'
+    $pkg = Get-AppxPackage 'FlexScoreboard'
     Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
     $main = Get-MainRoot
     Start-Sleep -Seconds 3

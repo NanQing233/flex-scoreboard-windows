@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>FlexScoreboard.Backend</RootNamespace>
+    <AssemblyName>FlexScoreboard.Backend</AssemblyName>
+    <AssemblyTitle>Flex Scoreboard</AssemblyTitle>
+    <Product>Flex Scoreboard</Product>
+    <Company>Flex Scoreboard</Company>
+    <Description>Flex Scoreboard backend service</Description>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\FlexScoreboard.Core\FlexScoreboard.Core.csproj" />
+  </ItemGroup>
+
+</Project>

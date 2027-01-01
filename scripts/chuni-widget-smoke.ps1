@@ -17,7 +17,7 @@ public static class ChuniWidgetWin32 {
 
 $script:Passed = 0
 $script:Failed = 0
-$script:Defs = @('MaiBoard_ChuniProfile','MaiBoard_ChuniB30','MaiBoard_ChuniNew20','MaiBoard_ChuniRecent','MaiBoard_ChuniAjFc','MaiBoard_ChuniSelection','MaiBoard_ChuniTrend','MaiBoard_ChuniHeatmap','MaiBoard_ChuniSong')
+$script:Defs = @('FlexScoreboard_ChuniProfile','FlexScoreboard_ChuniB30','FlexScoreboard_ChuniNew20','FlexScoreboard_ChuniRecent','FlexScoreboard_ChuniAjFc','FlexScoreboard_ChuniSelection','FlexScoreboard_ChuniTrend','FlexScoreboard_ChuniHeatmap','FlexScoreboard_ChuniSong')
 
 function Write-Check([string]$message, [bool]$ok) {
     if ($ok) { $script:Passed++; Write-Host "PASS  $message" }
@@ -75,14 +75,14 @@ function Wait-Until([scriptblock]$condition, [int]$timeoutMs = 6000) {
 }
 
 function Get-MainWindow {
-    return Get-Process -Name MaiBoard -ErrorAction SilentlyContinue |
+    return Get-Process -Name FlexScoreboard -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } |
         Select-Object -First 1
 }
 
 function Get-MainRoot {
     $proc = Wait-Until { Get-MainWindow } 10000
-    if (-not $proc) { throw 'MaiBoard main window was not found.' }
+    if (-not $proc) { throw 'FlexScoreboard main window was not found.' }
     return [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
 }
 
@@ -137,7 +137,7 @@ function Show-WidgetBoard {
 }
 
 function Get-LocalState {
-    $pkg = Get-AppxPackage 'MaiBoard.Prototype'
+    $pkg = Get-AppxPackage 'FlexScoreboard'
     return Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalState"
 }
 
@@ -248,11 +248,11 @@ try {
     $snapshot = Invoke-RestMethod -Uri "$BackendUrl/api/chunithm/snapshot" -Method Post -ContentType 'application/json' -Body $request -TimeoutSec 60
     Write-Check "后端返回中二节奏快照（$($snapshot.player.name) / Rating $($snapshot.player.rating)）" ([bool]$snapshot.player.name)
 
-    Get-Process -Name MaiBoard -ErrorAction SilentlyContinue |
+    Get-Process -Name FlexScoreboard -ErrorAction SilentlyContinue |
         Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } |
         Stop-Process -Force
     Start-Sleep -Milliseconds 800
-    $pkg = Get-AppxPackage 'MaiBoard.Prototype'
+    $pkg = Get-AppxPackage 'FlexScoreboard'
     Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
     $main = Get-MainRoot
     Start-Sleep -Seconds 3

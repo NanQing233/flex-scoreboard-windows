@@ -6,13 +6,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$appDir = Join-Path $projectRoot 'src\MaiBoard.App'
+$appDir = Join-Path $projectRoot 'src\FlexScoreboard.App'
 $manifestPath = Join-Path $appDir 'Package.appxmanifest'
 [xml]$manifest = Get-Content -Raw -Encoding UTF8 $manifestPath
 $version = [string]$manifest.Package.Identity.Version
 
-$output = Join-Path $projectRoot "src\MaiBoard.App\bin\x64\$Configuration\net10.0-windows10.0.19041.0\win-x64"
-if (-not (Test-Path (Join-Path $output 'MaiBoard.exe'))) {
+$output = Join-Path $projectRoot "src\FlexScoreboard.App\bin\x64\$Configuration\net10.0-windows10.0.19041.0\win-x64"
+if (-not (Test-Path (Join-Path $output 'FlexScoreboard.exe'))) {
     throw "找不到 $Configuration 构建输出。请先运行 scripts\build.ps1 -Configuration $Configuration。"
 }
 
@@ -41,7 +41,7 @@ if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
 
 # Stage a clean loose-layout copy. PDBs, the build recipe and the publish scratch folder
-# are not package payload. The COM widget provider is inside MaiBoard.exe itself.
+# are not package payload. The COM widget provider is inside FlexScoreboard.exe itself.
 Copy-Item -Path (Join-Path $output '*') -Destination $stage -Recurse -Force
 # License and third-party notices are distribution documents, not PRI resources.
 # Stage them here so the build stays warning-free and the MSIX carries them verbatim.
